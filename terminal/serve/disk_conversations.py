@@ -25,9 +25,6 @@ class Snapshot:
 
 
 class DiskConversations:
-    # Chat templates can rewrite the last few assistant-opening tokens.
-    TAIL_TOKENS = 32
-
     def __init__(self, directory: str, budget_mib: int, min_tokens: int):
         self.directory = Path(directory)
         self.budget = budget_mib << 20
@@ -97,7 +94,7 @@ class DiskConversations:
                 if entry.tokens == tokens:
                     continue
                 old = self._tokens(entry, engine.max_context)
-                replaces = len(old) <= len(self.live) and common_prefix(old, self.live) >= len(old) - self.TAIL_TOKENS
+                replaces = common_prefix(old, self.live) == len(old)
                 if replaces or total > self.budget:
                     self._remove(entry)
                     total -= entry.size
@@ -115,7 +112,7 @@ class DiskConversations:
     def prepare(self, engine, ids):
         self._reset_if_restarted(engine)
         live_match = common_prefix(self.live, ids)
-        if live_match >= self.min_tokens and live_match >= len(self.live) - self.TAIL_TOKENS:
+        if live_match >= self.min_tokens and live_match == len(self.live):
             return
 
         self.save(engine)
@@ -125,7 +122,7 @@ class DiskConversations:
             for entry in self._snapshots():
                 old = self._tokens(entry, engine.max_context)
                 match = common_prefix(old, ids)
-                if match > best_match and match >= len(old) - self.TAIL_TOKENS:
+                if match > best_match and match == len(old):
                     best, best_match = entry, match
             if best is not None:
                 try:
