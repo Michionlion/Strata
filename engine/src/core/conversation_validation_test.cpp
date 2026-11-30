@@ -165,6 +165,36 @@ void fixture(int format, int experts, bool zero_qsa, bool ple) {
         part.block_pos.resize(zs.block_pos);
         check(conversation_checkpoint_validate(part,stage,g,error), "carve-sized checkpoint validates");
         check(!conversation_snapshot_validate(image,stage,g,draft.st,error), "whole-model snapshot rejected by a carve");
+        SavedConversation disk_stage;
+        disk_stage.geometry = image.geometry;
+        disk_stage.layer_lo = stage.layer_lo;
+        disk_stage.layer_hi = stage.layer_hi;
+        disk_stage.live = std::move(part);
+        auto& disk_checkpoint = disk_stage.checkpoints.emplace_back(image.checkpoints.front());
+        disk_checkpoint.gdn.resize(zs.gdn);
+        disk_checkpoint.tails.resize(zs.tail);
+        disk_checkpoint.dead.resize(zs.dead);
+        disk_checkpoint.block_pos.resize(zs.block_pos);
+        disk_stage.kv.push_back(last.image(g, true));
+        // Pretend the output head has fewer tokens than the tokenizer metadata.
+        constexpr int64_t vocab = 10;
+        const auto valid_disk_stage = [&] {
+            return conversation_split_session_validate(disk_stage, stage, g, nullptr, vocab, error);
+        };
+        check(valid_disk_stage() && disk_stage.live.ids.back() == vocab - 1,
+              "split disk validation accepts the largest valid token ID");
+        disk_stage.live.ids.back() = vocab;
+        check(!valid_disk_stage() && error.find("vocabulary") != std::string::npos,
+              "split disk validation rejects an out-of-range live token");
+        check(conversation_snapshot_validate(disk_stage, stage, g, nullptr, error),
+              "ordinary snapshot validation retains its token domain");
+        disk_stage.live.ids.back() = vocab - 1;
+        disk_checkpoint.ids.front() = vocab;
+        check(!valid_disk_stage() && error.find("checkpoint") != std::string::npos,
+              "split disk validation rejects an out-of-range checkpoint token alone");
+        disk_stage.live.ids.front() = vocab;
+        check(!valid_disk_stage() && error.find("vocabulary") != std::string::npos,
+              "split disk validation rejects an out-of-range token shared with a checkpoint");
         stage.qsa_alloc = 2;
         check(!conversation_session_sizes(g,stage,zs,error), "carve past the last QSA ordinal rejected");
         stage.qsa_alloc = 1; stage.gdn_alloc = 7;

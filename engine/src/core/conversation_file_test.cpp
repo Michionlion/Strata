@@ -148,6 +148,360 @@ bool rejects(const fs::path& p, const SessionFileIdentity& id, const char* expec
     }
     return !ok && !error.empty();
 }
+
+std::vector<SessionKvSource> buffer_sources(const std::vector<ConversationKv>& layers) {
+    std::vector<SessionKvSource> sources;
+    sources.reserve(layers.size());
+    for (const auto& kv : layers) {
+        SessionKvSource src;
+        src.format = kv.format; src.cells = kv.cells; src.heads = kv.heads; src.head_dim = kv.head_dim;
+        src.page_size = kv.page_size; src.pooled_rows = kv.pooled_rows; src.idx_dim = kv.idx_dim;
+        const std::array<const ConversationBuffer*, 5> parts{&kv.k, &kv.v, &kv.k_scale, &kv.v_scale, &kv.pooled};
+        for (size_t i = 0; i < parts.size(); ++i) src.sizes[i] = parts[i]->size();
+        src.read = [parts](size_t part, size_t offset, void* dst, size_t n) {
+            return parts[part]->read(dst, offset, n);
+        };
+        sources.push_back(std::move(src));
+    }
+    return sources;
+}
+
+SessionReadLimits limits_for(const SavedConversation& image) {
+    SessionReadLimits limits;
+    limits.geometry = image.geometry;
+    limits.layer_range = std::make_pair(image.layer_lo, image.layer_hi);
+    limits.max_checkpoints = image.checkpoints.size();
+    limits.max_kv_layers = image.kv.size();
+    return limits;
+}
+
+void test_three_stage_file(const fs::path& dir, const SessionFileIdentity& id, const SavedConversation& original) {
+    // Save one aligned checkpoint per stage, as the engine does. Exercise varied stage ranges
+    // and draft placement without relying on the writer and reader to infer an owner from order.
+    const fs::path path = dir / "three-stage.bin";
+    size_t bytes = 0;
+    std::string error;
+    for (int draft_owner : {-1, 0, 1, 2}) {
+        const std::array<int, 4> ranges{0, 5, 31, 48};
+        std::array<SavedConversation, 3> images;
+        std::vector<SessionFileStage> view;
+        std::vector<SessionReadLimits> read_limits(images.size());
+        for (size_t i = 0; i < images.size(); ++i) {
+            auto& image = images[i];
+            image.geometry = original.geometry;
+            image.geometry[1] = ranges.back();
+            image.layer_lo = ranges[i];
+            image.layer_hi = ranges[i + 1];
+            image.live = original.live;
+            image.live.gdn = bytes_of(100 + i, static_cast<uint8_t>(i));
+            image.checkpoints = session_checkpoints_to_save(original.checkpoints);
+            image.checkpoints.front().gdn = bytes_of(20 + i, static_cast<uint8_t>(i));
+            image.kv.push_back(original.kv[1]);
+            if (static_cast<int>(i) == draft_owner) image.kv.push_back(original.kv[2]);
+            read_limits[i] = limits_for(image);
+            view.push_back({image});
+        }
+        std::vector<size_t> order;
+        const SessionStageRead compare = [&](size_t stage, SavedConversation& image, std::string&) {
+            order.push_back(stage);
+            return stage < images.size() && same(images[stage], image);
+        };
+        check(session_file_write_split(path.string(), view, id, bytes, error),
+              "split: three-stage write with distinct layer placement and one checkpoint per stage");
+        check(session_file_read_split(path.string(), id, read_limits, compare, compare, bytes, error) &&
+              order == std::vector<size_t>({0, 1, 2, 0, 1, 2}),
+              "split: three-stage round trip with no draft or a draft on any stage");
+    }
+}
+
+void test_split_file(const fs::path& dir, const SessionFileIdentity& id, const SavedConversation& original,
+                     const fs::path& single_path) {
+    auto first = original;
+    first.geometry[1] = 48;
+    first.layer_hi = 24;
+    auto second = first;
+    second.layer_lo = 24;
+    second.layer_hi = 48;
+    first.kv.resize(1);
+    second.kv.resize(2);
+    second.kv[0].k = pattern(second.kv[0].k.size(), 91);
+    second.kv[1].k = pattern(3000, 92);   // draft K is present only on its owning stage
+    second.kv[1].v = pattern(3000, 93);
+    second.live.gdn[0] ^= 1;
+    second.checkpoints[1].gdn[0] ^= 1;
+
+    // Exercise the same stage-local streaming source the engine uses to write its live K/V.
+    auto streamed = second;
+    streamed.kv.clear();
+    auto sources = buffer_sources(second.kv);
+
+    const fs::path path = dir / "layer-split.bin";
+    const std::vector<SessionFileStage> stages{{first}, {streamed, &sources}};
+    size_t bytes = 0;
+    std::string error;
+    SessionStatus status;
+    check(session_file_write_split(path.string(), stages, id, bytes, error), "split: streaming stage write succeeds");
+    const auto file = slurp(path);
+    check(bytes == file.size() && no_temp(dir), "split: reports complete file size and cleans up temporary file");
+    check(file.size() >= 80 && std::memcmp(file.data(), "STRSESS\x02", 8) == 0 && file[8] == 2 &&
+          std::memcmp(file.data() + file.size() - 8, "STRSEND\x02", 8) == 0,
+          "split: version 2 header and trailer");
+
+    const std::array<const SavedConversation*, 2> expected{&first, &second};
+    std::vector<SessionReadLimits> limits(2);
+    std::array<std::vector<uint64_t>, 2> peaks;
+    for (size_t i = 0; i < limits.size(); ++i) {
+        limits[i] = limits_for(*expected[i]);
+        limits[i].admit = [&, i](uint64_t need, std::string&) {
+            peaks[i].push_back(need);
+            return true;
+        };
+    }
+    bool applied = false;
+    std::vector<size_t> order;
+    const SessionStageRead validate = [&](size_t stage, SavedConversation& image, std::string&) {
+        order.push_back(stage);
+        return stage < expected.size() && same(*expected[stage], image);
+    };
+    const SessionStageRead apply = [&](size_t stage, SavedConversation& image, std::string&) {
+        order.push_back(2 + stage);
+        return stage < expected.size() && same(*expected[stage], image);
+    };
+    const auto read = [&](const fs::path& p, const SessionFileIdentity& identity,
+                          const std::vector<SessionReadLimits>& layout, const SessionStageRead& validate_stage,
+                          const SessionStageRead& apply_stage) {
+        order.clear();
+        applied = false;
+        const SessionStageRead track_apply = [&](size_t stage, SavedConversation& image, std::string& why) {
+            applied = true;
+            return apply_stage(stage, image, why);
+        };
+        return session_file_read_split(p.string(), identity, layout, validate_stage, track_apply,
+                                       bytes, error, &status);
+    };
+    uint64_t progress_done = 0;
+    bool progress_ok = true;
+    limits.front().progress = [&](uint64_t done, uint64_t total) {
+        progress_ok &= done >= progress_done && done - progress_done <= (16u << 20) &&
+                       done <= total && total == 2 * file.size();
+        progress_done = done;
+    };
+    check(read(path, id, limits, validate, apply) && applied && bytes == file.size() &&
+          order == std::vector<size_t>({0, 1, 2, 3}),
+          "split: complete validation precedes stage-ordered restore, with state and draft bytes intact");
+    check(progress_ok && progress_done == 2 * file.size(),
+          "split: monotonic progress across two complete file passes");
+    limits.front().progress = {};
+    const auto full_parse = session_read_peak_bytes(file.size());
+    for (size_t i = 0; i < limits.size(); ++i) {
+        check(peaks[i].size() == 2 && peaks[i][1] > expected[i]->kv[0].k.size() && peaks[i][0] < full_parse,
+              "split: both passes check stage memory before allocation");
+        limits[i].admit = {};
+    }
+    check(peaks[1][0] >= peaks[1][1] + first.checkpoints.back().bytes(),
+          "split: validation budgets retained checkpoint metadata, apply checks parser memory alone");
+
+    const auto reject = [&](const fs::path& p, const SessionFileIdentity& identity,
+                            const std::vector<SessionReadLimits>& layout, const SessionStageRead& validate_stage) {
+        return !read(p, identity, layout, validate_stage, apply) && !applied && !error.empty() &&
+               status.error == SessionError::invalid && (order.empty() || order.back() < 2);
+    };
+    check(reject(path, {id.model ^ 1, id.config}, limits, validate) && order.empty(),
+          "split: different model rejected before stage validation");
+    check(reject(path, {id.model, id.config ^ 1}, limits, validate) && order.empty(),
+          "split: different configuration rejected before stage validation");
+    check(reject(single_path, id, limits, validate), "split: v1 cannot be read as a split snapshot");
+    check(rejects(path, id), "split: single-stage reader refuses the split format");
+
+    auto incompatible = limits;
+    incompatible[1].geometry = original.geometry;
+    check(reject(path, id, incompatible, validate), "split: second-stage geometry mismatch before any apply");
+    incompatible = limits;
+    incompatible[1].layer_range = std::make_pair(25, 48);
+    check(reject(path, id, incompatible, validate), "split: second-stage layer range mismatch before any apply");
+    incompatible = limits;
+    incompatible[1].max_kv_layers = 1;
+    check(reject(path, id, incompatible, validate), "split: missing runtime draft layer prevents any apply");
+    incompatible = limits;
+    incompatible.resize(1);
+    check(reject(path, id, incompatible, validate), "split: different stage count prevents any apply");
+    incompatible = limits;
+    std::swap(incompatible[0], incompatible[1]);
+    check(reject(path, id, incompatible, validate), "split: swapped stage order prevents any apply");
+    incompatible = limits;
+    incompatible[1].max_tokens = second.live.ids.size() - 1;
+    check(reject(path, id, incompatible, validate), "split: stage token count is bounded before apply");
+    incompatible = limits;
+    incompatible[1].admit = [](uint64_t, std::string& why) {
+        why = "simulated RAM refusal";
+        return false;
+    };
+    check(!read(path, id, incompatible, validate, apply) && !applied &&
+          status.error == SessionError::memory && error.find("RAM refusal") != std::string::npos,
+          "split: low memory refusal leaves live device state untouched");
+    for (size_t refusal_stage : {0u, 1u}) {
+        incompatible = limits;
+        int admissions = 0;
+        incompatible[refusal_stage].admit = [&](uint64_t, std::string& why) {
+            if (++admissions == 1) return true;
+            why = "simulated RAM drop after validation";
+            return false;
+        };
+        check(!read(path, id, incompatible, validate, apply) && admissions == 2 &&
+              status.error == SessionError::memory && error.find("RAM drop") != std::string::npos,
+              "split: RAM drop during apply maps to a memory error");
+        if (refusal_stage == 0) {
+            check(!applied && order == std::vector<size_t>({0, 1}),
+                  "split: RAM drop before first apply preserves the live session");
+        } else {
+            check(applied && order == std::vector<size_t>({0, 1, 2}),
+                  "split: RAM drop after first apply stops remaining device transfers");
+        }
+    }
+
+    const fs::path damaged = dir / "damaged-split.bin";
+    const auto u64 = [&](size_t at) {
+        uint64_t value = 0;
+        for (int i = 7; i >= 0; --i) value = (value << 8) | uint8_t(file[at + i]);
+        return value;
+    };
+    const size_t second_frame = 64 + 8 + 8 + u64(64 + 8);
+    check(second_frame + 8 < file.size() - 16, "split: stage frame is followed by second stage payload");
+    auto truncated = file;
+    truncated.resize(second_frame);
+    spit(damaged, truncated);
+    check(reject(damaged, id, limits, validate), "split: missing stage payload and trailer prevent any apply");
+    auto corrupt = file;
+    corrupt[file.size() - 32] ^= 0x40;
+    spit(damaged, corrupt);
+    check(reject(damaged, id, limits, validate), "split: second-stage payload corruption prevents any apply");
+
+    const size_t payload = u64(32);
+    const auto rehash = [&](std::vector<char>& data) {
+        const uint64_t hash = session_hash64(data.data() + 64, payload, 0);
+        for (size_t i = 0; i < 8; ++i) data[64 + payload + i] = static_cast<char>(hash >> (i * 8));
+    };
+    // A valid checksum does not excuse inconsistent stage metadata.
+    corrupt = file;
+    const size_t second_layer_lo = second_frame + 8 + second.geometry.size() * 8;
+    corrupt[second_layer_lo] = 25;
+    rehash(corrupt);
+    spit(damaged, corrupt);
+    check(reject(damaged, id, limits, validate), "split: recomputed checksum still cannot admit a layer gap");
+
+    const size_t second_live_ids = second_layer_lo + 3 * 8 + 8;
+    const size_t second_live_images = second_live_ids + second.live.ids.size() * sizeof(int32_t) + 8;
+    const SessionStageRead accept_stage = [](size_t, SavedConversation&, std::string&) { return true; };
+    const auto checkpoint_bytes = [](const ConversationCheckpoint& checkpoint) {
+        return 8 * 8 + checkpoint.ids.size() * sizeof(int32_t) + checkpoint.imgs.size() * 16 +
+               checkpoint.gdn.size() + checkpoint.ple.size() + checkpoint.tails.size() +
+               checkpoint.dead.size() + checkpoint.block_pos.size();
+    };
+    const size_t second_checkpoint_ids = second_live_ids + checkpoint_bytes(second.live) +
+                                         checkpoint_bytes(second.checkpoints.front()) + 8;
+    const size_t second_checkpoint_images = second_checkpoint_ids +
+                                            second.checkpoints.back().ids.size() * sizeof(int32_t) + 8;
+    for (size_t offset : {second_live_ids, second_live_images, second_live_images + 8,
+                          second_checkpoint_ids, second_checkpoint_images, second_checkpoint_images + 8}) {
+        corrupt = file;
+        corrupt[offset] ^= 1;
+        rehash(corrupt);
+        spit(damaged, corrupt);
+        check(reject(damaged, id, limits, accept_stage),
+              "split: valid checksum cannot admit a different token or image timeline");
+    }
+
+#ifndef _WIN32
+    // Change the payload in place after validation; update the file checksum too. An apply pass must
+    // still reject it by comparing against the stage checksum from the first pass.
+    corrupt = file;
+    const size_t first_stage = 64 + 8 + 8;
+    const size_t first_live_gdn = first_stage + 21 * 8 + 8 + first.live.ids.size() * sizeof(int32_t) +
+                                  8 + first.live.imgs.size() * 16 + 8;
+    corrupt[first_live_gdn] ^= 1;
+    rehash(corrupt);
+    spit(damaged, file);
+    const SessionStageRead change_between_passes = [&](size_t stage, SavedConversation& image, std::string& why) {
+        if (!validate(stage, image, why)) return false;
+        if (stage == 1) spit(damaged, corrupt);
+        return true;
+    };
+    check(reject(damaged, id, limits, change_between_passes) && order == std::vector<size_t>({0, 1}),
+          "split: first-stage mutation between passes prevents any apply");
+
+    auto first_stage_changed = corrupt;
+    corrupt = file;
+    corrupt[file.size() - 32] ^= 1;
+    rehash(corrupt);
+    spit(damaged, file);
+    check(!read(damaged, id, limits, change_between_passes, apply) && applied &&
+          order == std::vector<size_t>({0, 1, 2}) && !error.empty(),
+          "split: late stage mutation reports a potentially partial restore");
+
+    // Replacing the path should have no effect on the image already being read from the open handle.
+    const fs::path replacement = dir / "replacement-split.bin";
+    spit(damaged, file);
+    spit(replacement, first_stage_changed);
+    const SessionStageRead rename_between_passes = [&](size_t stage, SavedConversation& image, std::string& why) {
+        if (!validate(stage, image, why)) return false;
+        if (stage == 1) fs::rename(replacement, damaged);
+        return true;
+    };
+    check(read(damaged, id, limits, rename_between_passes, apply) && applied &&
+          order == std::vector<size_t>({0, 1, 2, 3}),
+          "split: both passes read the same open file after a path replacement");
+#endif
+
+    const SessionStageRead failed_validation = [&](size_t stage, SavedConversation& image, std::string& why) {
+        if (stage == 0) return validate(stage, image, why);
+        why = "simulated second-stage layout validation failure";
+        return false;
+    };
+    check(reject(path, id, limits, failed_validation) && order == std::vector<size_t>{0},
+          "split: second-stage validation failure leaves the current session usable");
+    const SessionStageRead failed_transfer = [&](size_t stage, SavedConversation& image, std::string& why) {
+        if (stage == 0) return apply(stage, image, why);
+        why = "simulated second-stage upload failure";
+        return false;
+    };
+    check(!read(path, id, limits, validate, failed_transfer) && applied &&
+          order == std::vector<size_t>({0, 1, 2}) && status.error == SessionError::io &&
+          error.find("upload failure") != std::string::npos,
+          "split: partial device transfer is reported distinctly so the caller can restart");
+
+    auto incomplete = first;
+    incomplete.checkpoints.pop_back();
+    check(!session_file_write_split(path.string(), {{incomplete}, {second}}, id, bytes, error),
+          "split: stage missing a checkpoint is rejected by the writer");
+    auto divergent = second;
+    divergent.live.ids.back() ^= 1;
+    check(!session_file_write_split(path.string(), {{first}, {divergent}}, id, bytes, error),
+          "split: stage with a different token timeline is rejected by the writer");
+    SessionWriteOptions no_space;
+    no_space.min_free_bytes = UINT64_MAX;
+    check(!session_file_write_split(path.string(), stages, id, bytes, error, no_space, &status) &&
+          status.error == SessionError::storage && !status.published,
+          "split: insufficient space cannot publish");
+    SessionWriteOptions rename_failure;
+    rename_failure.fault = [](const char* step) { return std::strcmp(step, "rename") == 0 ? EIO : 0; };
+    check(!session_file_write_split(path.string(), stages, id, bytes, error, rename_failure, &status) &&
+          status.error == SessionError::io && !status.published,
+          "split: failed rename cannot publish");
+    check(slurp(path) == file && no_temp(dir), "split: storage and rename failures preserve the previous file");
+    sources.back().read = [](size_t, size_t, void*, size_t) { return false; };
+    check(!session_file_write_split(path.string(), stages, id, bytes, error, {}, &status) && !status.published,
+          "split: failed late K/V download cannot publish");
+    check(slurp(path) == file && no_temp(dir), "split: failed writes preserve the previous complete checkpoint");
+
+    SavedConversation minimal_first, minimal_last;
+    minimal_first.geometry = minimal_last.geometry = first.geometry;
+    minimal_first.layer_hi = minimal_last.layer_lo = first.layer_hi;
+    minimal_last.layer_hi = second.layer_hi;
+    const fs::path minimal_path = dir / "minimal-split.bin";
+    check(session_file_write_split(minimal_path.string(), {{minimal_first}, {minimal_last}}, id, bytes, error) &&
+          read(minimal_path, id, std::vector<SessionReadLimits>(2), accept_stage, accept_stage) && applied,
+          "split: frame lower bound admits the smallest serialized stages");
+}
 } // namespace
 
 int main() {
@@ -278,6 +632,8 @@ int main() {
         check(!session_file_write(p.string(), split, id, written, error), "layer-split image refused");
         check(!fs::exists(p) && no_temp(dir), "refused write leaves no file");
     }
+    test_split_file(dir, id, original, good);
+    test_three_stage_file(dir, id, original);
     // a write into a missing directory fails cleanly
     check(!session_file_write((dir / "nope" / "x.bin").string(), original, id, written, error),
           "write into a missing directory fails");
@@ -334,18 +690,7 @@ int main() {
     {
         SavedConversation meta = original;
         meta.kv.clear();
-        std::vector<SessionKvSource> sources;
-        for (const auto& k : original.kv) {
-            SessionKvSource s;
-            s.format = k.format; s.cells = k.cells; s.heads = k.heads; s.head_dim = k.head_dim;
-            s.page_size = k.page_size; s.pooled_rows = k.pooled_rows; s.idx_dim = k.idx_dim;
-            const std::array<const ConversationBuffer*, 5> parts = {&k.k, &k.v, &k.k_scale, &k.v_scale, &k.pooled};
-            for (size_t i = 0; i < 5; ++i) s.sizes[i] = parts[i]->size();
-            s.read = [parts](size_t part, size_t offset, void* dst, size_t n) {
-                return parts[part]->read(dst, offset, n);
-            };
-            sources.push_back(std::move(s));
-        }
+        const auto sources = buffer_sources(original.kv);
         const fs::path p = dir / "streamed.bin";
         check(session_file_write(p.string(), meta, sources, id, written, error), "streamed write succeeds");
         check(slurp(p) == image, "streamed write equals the captured-image write");

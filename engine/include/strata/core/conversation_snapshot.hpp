@@ -80,6 +80,8 @@ bool conversation_checkpoint_save(ConversationCheckpoint& checkpoint, const Sess
 /// when nothing is in flight.
 /// `only` (non-null): wait only when the copy in flight is into that checkpoint's GDN bytes.
 void conversation_checkpoint_join(const void* only = nullptr);
+// CUDA/HIP split disk SAVE checks for failed async copies, including failures joined earlier in this process.
+bool conversation_checkpoint_join_checked(std::string& error);
 /// STRATA_PARK_ASYNC: waits until the last parked image's K/V has landed in its host buffers (no-op otherwise); the
 /// readers of a parked image's K/V call it first, and the image itself before it frees them (SavedConversation::pending).
 void conversation_park_join();
@@ -145,6 +147,10 @@ bool conversation_snapshot_sources(SavedConversation& meta, std::vector<SessionK
 bool conversation_snapshot_sources(SavedConversation& meta, std::vector<SessionKvSource>& sources,
                                    const ConversationView& view, const SessionState& session,
                                    const ModelGeometry& g, const QsaState* draft, std::string& error);
+// CUDA/HIP split disk capture bypasses async and gather staging for the live state.
+bool conversation_snapshot_sources(SavedConversation& meta, std::vector<SessionKvSource>& sources,
+                                   const ConversationView& view, const SessionState& session,
+                                   const ModelGeometry& g, const QsaState* draft, std::string& error, bool sync_live);
 bool conversation_snapshot_validate(const SavedConversation& image, const SessionState& session,
                                     const ModelGeometry& g, const QsaState& draft, std::string& error);
 /// #2409: true when a restore (or a copy) on CUDA device `device` from the calling thread creates no copy stream: this
@@ -231,6 +237,10 @@ bool conversation_snapshot_save(SavedConversation& image, const ConversationView
                                 std::vector<ConversationCheckpoint>* moved = nullptr);
 bool conversation_snapshot_validate(const SavedConversation& image, const SessionState& session,
                                     const ModelGeometry& g, const QsaState* draft, std::string& error);
+// Validation for a stage read from a split session file. Use the loaded output head's vocabulary size.
+bool conversation_split_session_validate(const SavedConversation& image, const SessionState& session,
+                                         const ModelGeometry& g, const QsaState* draft, int64_t n_vocab,
+                                         std::string& error);
 ConversationRestore conversation_snapshot_restore(const SavedConversation& image, SessionState& session,
                                                    const ModelGeometry& g, const QsaState* draft, std::string& error);
 ConversationRestore conversation_snapshot_restore_prefix(const SavedConversation& image, int64_t upto,

@@ -174,6 +174,7 @@ namespace {
 struct CkptAsync {
     std::mutex mu;
     std::future<cudaError_t> pending;
+    cudaError_t first_failure = cudaSuccess;   // the failed checkpoint may still be in a chain after its copy was joined
     const void* dst = nullptr;   // the checkpoint bytes the copy in flight writes
     void* stage = nullptr;
     void* host = nullptr;   // pinned: the DMA lands here, then a plain memcpy (no driver staging beside the decode)
@@ -182,9 +183,10 @@ struct CkptAsync {
     int dev = -1;
 };
 CkptAsync& ckpt_async() { static CkptAsync a; return a; }
-std::atomic<void (*)(int)> ckpt_test_hook{nullptr};   // (conversation_checkpoint_test_hook: tests only)
-void ckpt_test_point(int point) {
-    if (void (*h)(int) = ckpt_test_hook.load(std::memory_order_acquire)) h(point);
+std::atomic<bool (*)(int)> ckpt_test_hook{nullptr};   // (conversation_checkpoint_test_hook: tests only)
+bool ckpt_test_point(int point) {
+    if (auto h = ckpt_test_hook.load(std::memory_order_acquire)) return h(point);
+    return false;
 }
 // STRATA_CKPT_VRAM_SLOTS=N (with STRATA_CKPT_ASYNC): the last N saved GDN states stay in VRAM (allocated only while
 // more than 1.5 GB stays free); a restore of a checkpoint whose tag a slot holds copies device to device.
@@ -277,12 +279,15 @@ int ckpt_gather_small(ConversationCheckpoint& c, const SessionState& ss, const C
 void join_locked(CkptAsync& a, const void* only) {
     if (a.pending.valid() && (only == nullptr || only == a.dst)) {
         const cudaError_t e = a.pending.get();
-        if (e != cudaSuccess) std::fprintf(stderr, "strata: STRATA_CKPT_ASYNC: a checkpoint copy failed (%s)\n", cudaGetErrorString(e));
+        if (e != cudaSuccess) {
+            if (a.first_failure == cudaSuccess) a.first_failure = e;
+            std::fprintf(stderr, "strata: STRATA_CKPT_ASYNC: a checkpoint copy failed (%s)\n", cudaGetErrorString(e));
+        }
     }
 }
 }  // namespace
 
-void conversation_checkpoint_test_hook(void (*hook)(int point)) { ckpt_test_hook.store(hook, std::memory_order_release); }
+void conversation_checkpoint_test_hook(bool (*hook)(int point)) { ckpt_test_hook.store(hook, std::memory_order_release); }
 
 void conversation_checkpoint_join(const void* only) {
     CkptAsync& a = ckpt_async();
@@ -290,11 +295,21 @@ void conversation_checkpoint_join(const void* only) {
     join_locked(a, only);
 }
 
+bool conversation_checkpoint_join_checked(std::string& error) {
+    CkptAsync& a = ckpt_async();
+    std::lock_guard<std::mutex> lk(a.mu);
+    join_locked(a, nullptr);
+    if (a.first_failure == cudaSuccess) return true;
+    error = std::string("an asynchronous conversation checkpoint copy failed earlier in this engine: ") +
+            cudaGetErrorString(a.first_failure) + ". Restart the engine before saving a split session.";
+    return false;
+}
+
 namespace {
 // conversation_checkpoint_save; `staged` (STRATA_CKPT_ASYNC): the GDN bytes land in `c.gdn` on the background thread
 // after this returns (conversation_checkpoint_join waits for them)
 bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const ModelGeometry& g, std::string& error,
-                     bool& staged) {
+                     bool& staged, bool sync_only = false) {
     staged = false;
     const auto j0 = std::chrono::steady_clock::now();
     conversation_checkpoint_join(nullptr);   // (the staging buffer is reused)
@@ -316,7 +331,7 @@ bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const Mo
     if (atr) std::fprintf(stderr, "strata parktrace: save vectors %s, resize %.2f ms, %ld faults, gdn %zu MB at %p (%s)\n", ready ? "ready" : "fresh",
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - r0).count(),
         conversation_trace::thread_minflt() - rf0, c.gdn.size() >> 20, (const void*) c.gdn.data(), conversation_trace::where(c.gdn.data()));
-    if (ckpt_async_on() && c.gdn.size() >= ((size_t) 1 << 20)) {
+    if (!sync_only && ckpt_async_on() && c.gdn.size() >= ((size_t) 1 << 20)) {
         CkptAsync& a = ckpt_async();
         // #6075: one owner from here to the launch.  The staging buffer, its pinned twin, the stream and the VRAM slots
         // are one set for the process, and a layer split saves its stages' parts on several threads: a save that resized
@@ -367,8 +382,9 @@ bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const Mo
             a.dst = dst;
             a.pending = std::async(std::launch::async, [dst, host, stage, n, st, dev] {
                 conversation_detail::background_thread_placement();
-                (void) cudaSetDevice(dev);
-                ckpt_test_point(2);
+                const cudaError_t selected = cudaSetDevice(dev);
+                if (selected != cudaSuccess) return selected;
+                if (ckpt_test_point(2)) return cudaErrorMemoryAllocation;
                 cudaEvent_t done = nullptr;
                 cudaError_t e = cudaEventCreateWithFlags(&done, cudaEventDisableTiming | cudaEventBlockingSync);
                 constexpr size_t PIECE = (size_t) 4 << 20;
@@ -389,7 +405,7 @@ bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const Mo
     const auto s0 = std::chrono::steady_clock::now();
     const bool ok = [&] {
         // STRATA_CKPT_GATHER=1: the small vectors through one device gather and one copy (else one copy each)
-        if (ckpt_gather_on()) {
+        if (!sync_only && ckpt_gather_on()) {
             const int r = ckpt_gather_small(c, ss, z, layers, error);
             if (r != 0) return r > 0;
         }
@@ -703,13 +719,23 @@ bool conversation_snapshot_save(SavedConversation& image, const ConversationView
 bool conversation_snapshot_sources(SavedConversation& meta, std::vector<SessionKvSource>& sources,
                                    const ConversationView& view, const SessionState& ss, const ModelGeometry& g,
                                    const QsaState* draft, std::string& error) {
+    return conversation_snapshot_sources(meta, sources, view, ss, g, draft, error, false);
+}
+
+bool conversation_snapshot_sources(SavedConversation& meta, std::vector<SessionKvSource>& sources,
+                                   const ConversationView& view, const SessionState& ss, const ModelGeometry& g,
+                                   const QsaState* draft, std::string& error, bool sync_live) {
     if (!view_validate(view, ss, g, error) || !sync(error)) return false;
     SavedConversation captured;
     captured.geometry = geometry_key(g);
     captured.layer_lo = ss.layer_lo; captured.layer_hi = ss.layer_hi;
     captured.live.ids = view.ids; captured.live.imgs = view.images;
     captured.cvec = view.cvec; captured.checkpoints = conversation_detail::copy_checkpoints_beating(view.checkpoints);
-    if (!conversation_checkpoint_save(captured.live, ss, g, error)) return false;
+    bool staged = false;
+    if (!checkpoint_save(captured.live, ss, g, error, staged, sync_live)) {
+        if (staged) conversation_checkpoint_join(captured.live.gdn.data());
+        return false;
+    }
     // STRATA_CKPT_ASYNC: the caller writes `meta` to the session file at once, so the running state's copy lands first
     conversation_checkpoint_join(captured.live.gdn.data());
     const int64_t upto = (int64_t) view.ids.size();
@@ -772,6 +798,17 @@ bool conversation_snapshot_validate(const SavedConversation& image, const Sessio
     for (size_t j = 0; j < layers; ++j)
         if (!conversation_kv_validate(image.kv[j], owned(ss, j), g, upto, true, error)) return false;
     return !draft || conversation_kv_validate(image.kv.back(), *draft, g, upto, false, error);
+}
+
+bool conversation_split_session_validate(const SavedConversation& image, const SessionState& ss,
+                                         const ModelGeometry& g, const QsaState* draft, int64_t n_vocab,
+                                         std::string& error) {
+    // The ordinary validator requires each checkpoint to be an exact live prefix, so the same
+    // bound covers checkpoint tokens as soon as the snapshot validates.
+    if (n_vocab <= 0 || std::any_of(image.live.ids.begin(), image.live.ids.end(),
+                                    [n_vocab](int32_t id) { return id >= n_vocab; }))
+        return fail(error, "a saved token id is outside the vocabulary");
+    return conversation_snapshot_validate(image, ss, g, draft, error);
 }
 
 bool conversation_copy_stream_ready(int device) { return conversation_detail::copy_stream_ready(device); }
