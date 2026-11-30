@@ -135,19 +135,20 @@ public:
     }
 
     struct Pick {
-        int ent = -1, start = 0, set = -1;
+        std::string path;
+        int start = 0, set = -1;
+        explicit operator bool() const { return !path.empty(); }
     };
 
     Pick best(const std::vector<int32_t>& ids) const {
         Pick p;
         const int T0 = (int)ids.size();
-        for (size_t i = 0; i < ents_.size(); ++i) {
-            const CcEntry& e = ents_[i];
+        for (const CcEntry& e : ents_) {
             int n = common(e.toks.data(), e.h.ntok, ids);
             for (int k = 0; k < e.h.nring; ++k) {
                 int s = start_for(n, e.h.ring_pos[k], T0);
                 if (s > p.start) {
-                    p.ent = (int)i;
+                    p.path = e.path;
                     p.start = s;
                     p.set = k;
                 }
@@ -185,6 +186,8 @@ public:
             h.nring = 2;
             h.ring_pos[1] = ck_pos;
         }
+        e.bytes = file_bytes(h);
+        if (e.bytes > budget) return false;
         e.toks.assign(tok.begin(), tok.begin() + fwd);
         uint64_t key = 1469598103934665603ull;
         for (int32_t t : e.toks) key = (key ^ (uint32_t)t) * 1099511628211ull;
@@ -218,7 +221,7 @@ public:
             fprintf(stderr, "[convcache] writing %s failed\n", e.path.c_str());
             return false;
         }
-        e.bytes = file_bytes(h);
+        const uint64_t saved_bytes = e.bytes;
         e.used = now_wall();
         for (size_t i = 0; i < ents_.size();) {
             const CcEntry& o = ents_[i];
@@ -231,13 +234,19 @@ public:
         }
         ents_.push_back(std::move(e));
         evict();
-        fprintf(stderr, "[convcache] parked %d tokens (%s, %.2f GB, ring sets at %d%s) in %.0f ms\n", fwd, name, ents_.back().bytes / 1e9, h.ring_pos[0],
+        fprintf(stderr, "[convcache] parked %d tokens (%s, %.2f GB, ring sets at %d%s) in %.0f ms\n", fwd, name, saved_bytes / 1e9, h.ring_pos[0],
                 h.nring == 2 ? (" and " + std::to_string(h.ring_pos[1])).c_str() : "", (now_s() - t0) * 1000.0);
         return true;
     }
 
     bool restore(Runner& r, const Pick& p, std::string& err) {
-        const CcEntry& e = ents_[(size_t)p.ent];
+        // Parking the outgoing conversation can erase or move entries after best().
+        auto it = std::find_if(ents_.begin(), ents_.end(), [&](const CcEntry& e) { return e.path == p.path; });
+        if (it == ents_.end()) {
+            err = "the parked conversation was evicted";
+            return false;
+        }
+        const CcEntry& e = *it;
         const int s = p.start;
         const double t0 = now_s();
         if (!r.kv_ensure(s + 16)) {
@@ -272,7 +281,7 @@ public:
             err = std::string("reading ") + e.path + " failed";
             return false;
         }
-        touch((size_t)p.ent);
+        touch((size_t)(it - ents_.begin()));
         ck_pos = -1;
         fprintf(stderr, "[convcache] restored %d of %d parked tokens (ring set at %d) in %.0f ms\n", s, h.ntok, h.ring_pos[p.set], (now_s() - t0) * 1000.0);
         return true;
