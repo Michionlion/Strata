@@ -870,6 +870,15 @@ system prompt with a billing header that changes on every request; the server pi
 | `--conversation-cache-min-free-mib N` | RAM floor, default 2560. Parking and session files are skipped when less than the snapshot plus the floor is available. |
 | `--memory-limit-mib N` (or `STRATA_MEMORY_LIMIT_MIB`) | Total RAM this engine's container may use, for when a container cannot see its own limit. Config `args`: `"--memory-limit-mib", "102400"`. `0` = none. |
 
+A Qwen server that runs one request at a time can instead park directly on SSD. Add
+`"disk_conversation_cache": {"directory": "/path/to/cache", "budget_mib": 8192, "min_tokens": 1024}`
+to its run config and pass `--conversation-cache-mib 0` to turn off RAM parking. This uses the existing session
+file format, including for a layer split with split-session support. Give each server its own cache directory.
+When a request switches conversations, the server saves the outgoing session and looks for the best matching
+token prefix on disk. The directory keeps the most recently used snapshots under its byte limit across
+restarts. An orderly `/unload` also saves the active session. This option needs one session and replaces the
+server's manual `slot_save_path` option.
+
 The RAM figure the floor is checked against is the smallest of `MemAvailable`, the room under each cgroup limit visible to
 the engine (v2 `memory.max` and `memory.high`, v1 `memory.limit_in_bytes`, less clean inactive file cache) and the
 `--memory-limit-mib` cap. The startup line `strata generate: memory guard: limit X GiB (source: flag|cgroup|meminfo) ...` names
