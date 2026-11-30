@@ -1,9 +1,9 @@
 // On-disk persistence of a conversation's state (SavedConversation): one file holding the running state, the
 // checkpoints the caller passes (the engine passes only the deepest one), every QSA layer's authoritative K/V and
-// the draft layer's K/V.  Pure host code: no CUDA.  Format v1 and the fail-closed read order are in
+// the draft layer's K/V. Pure host code: no CUDA. The disk formats and restore order are in
 // docs/DETAILS.md (Session files).
 //
-// Format v1 is little-endian, with fixed-width integers and IEEE-754 floats; a big-endian build is refused at
+// Both formats are little-endian, with fixed-width integers and IEEE-754 floats; a big-endian build is refused at
 // compile time.  The hashes detect accidental corruption; they do not authenticate a file: restore trusted files only.
 #pragma once
 
@@ -189,6 +189,16 @@ bool session_file_write(const std::string& path, const SavedConversation& meta, 
                         const SessionFileIdentity& id, size_t& bytes, std::string& error,
                         const SessionWriteOptions& options = {}, SessionStatus* status = nullptr);
 
+// One stage in layer order. The image holds this stage's own live state and checkpoint parts, with
+// identical token and image timelines across all stages. Use sources to stream K/V in place of image.kv.
+struct SessionFileStage {
+    const SavedConversation& image;
+    const std::vector<SessionKvSource>* sources = nullptr;
+};
+bool session_file_write_split(const std::string& path, const std::vector<SessionFileStage>& stages,
+                              const SessionFileIdentity& id, size_t& bytes, std::string& error,
+                              const SessionWriteOptions& options = {}, SessionStatus* status = nullptr);
+
 // The checkpoints worth a disk write: the deepest one (the next turn's resume point when the live tail was
 // rewritten).  Earlier checkpoints only serve edits further back and cost ~118 MB each at this geometry.
 std::vector<ConversationCheckpoint> session_checkpoints_to_save(const std::vector<ConversationCheckpoint>& chain);
@@ -228,8 +238,8 @@ struct SessionReadLimits {
     // per K/V layer (the QSA layers, then the draft): the most bytes of each part (k, v, k_scale, v_scale, pooled).
     // A layer past the end of the list is bounded by the payload only.
     std::vector<std::array<uint64_t, 5>> max_kv_bytes;
-    // the RAM PREFLIGHT: asked once the header and identity match and before any payload allocation, with what the
-    // parse holds at its peak (session_read_peak_bytes); false refuses the file.  Not a reservation.
+    // The RAM preflight before payload allocation. A single-stage read asks once after header and identity
+    // validation, with session_read_peak_bytes. Split reads check before every stage on both passes.
     std::function<bool(uint64_t need_bytes, std::string& why)> admit;
     SessionProgress progress;
 };
@@ -244,6 +254,19 @@ uint64_t session_read_peak_bytes(uint64_t file_bytes);
 bool session_file_read(const std::string& path, const SessionFileIdentity& id, SavedConversation& image,
                        size_t& bytes, std::string& error, const SessionReadLimits& limits = {},
                        SessionStatus* status = nullptr);
+
+using SessionStageRead = std::function<bool(size_t stage, SavedConversation& image, std::string& error)>;
+// Calls validate for every stage before the first apply. Validate must leave the image unchanged. Apply
+// can move out checkpoint metadata and the first stage's live token and image lists. The reader holds
+// at most one stage's K/V at a time. The caller tracks whether an apply changed the live session.
+// File byte limits apply to each stage as if it were a standalone file.
+// On validation each admit callback receives the parser peak plus the metadata apply may retain from prior
+// stages. Before each apply allocation it is called again with the parser peak alone, to check current RAM.
+// Progress uses the first stage's callback and counts both passes, with twice the file size as its total.
+bool session_file_read_split(const std::string& path, const SessionFileIdentity& id,
+                             const std::vector<SessionReadLimits>& limits, const SessionStageRead& validate,
+                             const SessionStageRead& apply, size_t& bytes, std::string& error,
+                             SessionStatus* status = nullptr);
 
 // The folder the free-space preflight asks about for `path`, by the rules of Windows or of POSIX (exposed so both can
 // be tested anywhere).  Windows: backslashes and a trailing backslash, as GetDiskFreeSpaceExW requires for a UNC
