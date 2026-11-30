@@ -59,14 +59,14 @@ struct ConversationCheckpoint {
     // its buffers were laid out for (which experts the prompt reads in place and which it streams: that sets bits
     // too), the pipe value it was planned with, whether it is one chunk and whether the plan changed the buffers'
     // chunks.  A periodic checkpoint taken inside such a segment keeps it, so a read that goes on from there reads the
-    // rest in the same chunks with the same loan.  Run-time only, like `pinned` (a layer split saves no session files).
+    // rest in the same chunks with the same loan. Run-time only, like `pinned`.
     struct PromptPlan {
         int64_t chunk = 0, from = -1, to = -1, lend = 0;
         double pipe = 0.0;
         bool single = false, chunked = false;
     } plan;
     // Ordinary layer-split checkpoints retain each device's running state.
-    // Whole-session parking is currently single-GPU and rejects these parts.
+    // Parking and disk saves move these parts into per-stage images.
     std::vector<ConversationCheckpoint> stage_parts;
 
     size_t bytes() const {
@@ -167,6 +167,21 @@ inline ConversationCheckpointSplit conversation_checkpoints_split(std::vector<Co
     }
     checks.clear();
     return out;
+}
+
+// Disk needs the stage state at exactly the saved checkpoint's prefix. Fresh stage parts use the parent's image keys.
+inline bool conversation_checkpoints_split_for_disk(std::vector<ConversationCheckpoint>&& checks,
+                                                    size_t stages, ConversationCheckpointSplit& out) {
+    for (const auto& check : checks) {
+        if (check.stage_parts.size() != stages ||
+            std::any_of(check.stage_parts.begin(), check.stage_parts.end(),
+                        [&](const auto& part) {
+                            return part.ids != check.ids || (!part.imgs.empty() && part.imgs != check.imgs);
+                        }))
+            return false;
+    }
+    out = conversation_checkpoints_split(std::move(checks), stages);
+    return true;
 }
 
 /// false (and `out` empty) when the parts do not line up: a stage with another number of checkpoints, or a part

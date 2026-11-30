@@ -50,7 +50,7 @@ std::atomic<int> copies{0};
 std::atomic<int> held_back{0};   // hook waits that timed out: a saver the lock kept out (the fixed order)
 thread_local int role = 0;       // 1 = saver A, 2 = saver B; 0 = the background copy threads
 
-void hook(int point) {
+bool hook(int point) {
     if (point == 1 && role == 2) {          // B has passed its join and is about to take the buffer
         b_at_stage.open();
         if (!a_copying.wait()) ++held_back;  // ... until A's copy runs (never, while B holds the buffer)
@@ -60,6 +60,7 @@ void hook(int point) {
     } else if (point == 3 && role == 2) {
         b_filled.open();
     }
+    return false;
 }
 
 struct Session {
@@ -117,6 +118,33 @@ void race(const ModelGeometry& g, const char* name, int dev_a, int64_t rows_a, i
     }
     std::printf("%s: %d hook wait(s) timed out (0 = the forced overlap happened; the fix holds B back)\n", name, held_back.load());
 }
+
+void checked_join_after_failed_copy(const ModelGeometry& g) {
+    std::string error;
+    check(conversation_checkpoint_join_checked(error), "checked join accepts a healthy engine");
+    Session session(g, 0, 1, 17);
+    ConversationCheckpoint checkpoint;
+    checkpoint.ids = {1, 2, 3};
+    // Returning true from the background thread injects a copy error after the checkpoint is staged.
+    static std::atomic<int> failed_copies{0};
+    conversation_checkpoint_test_hook([](int point) {
+        if (point != 2) return false;
+        ++failed_copies;
+        return true;
+    });
+    check(conversation_checkpoint_save(checkpoint, session.ss, g, error), "failed copy is first queued");
+    conversation_checkpoint_join(checkpoint.gdn.data());
+    conversation_checkpoint_test_hook(nullptr);
+    check(failed_copies == 1, "ordinary join consumed one failed background copy");
+    check(!conversation_checkpoint_join_checked(error) && !error.empty(), "split SAVE sees the earlier failure");
+    const std::string first_error = error;
+    error.clear();
+    check(conversation_checkpoint_save(checkpoint, session.ss, g, error), "next checkpoint is queued");
+    conversation_checkpoint_join();
+    check(checkpoint.gdn == session.want, "next checkpoint copied successfully");
+    check(!conversation_checkpoint_join_checked(error) && error == first_error,
+          "retry stays refused after a subsequent successful checkpoint");
+}
 }  // namespace
 
 int main() {
@@ -133,6 +161,7 @@ int main() {
     if (devices >= 2) race(g, "same size, two cards", 0, 2, 1, 2);
     else std::puts("two-card case skipped: one card");
     conversation_checkpoint_test_hook(nullptr);
+    checked_join_after_failed_copy(g);
     std::printf("conversation_ckpt_race_test: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
