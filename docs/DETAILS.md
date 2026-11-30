@@ -874,8 +874,8 @@ A Qwen server that runs one request at a time can instead park directly on SSD. 
 `"disk_conversation_cache": {"directory": "/path/to/cache", "budget_mib": 8192, "min_tokens": 1024}`
 to its run config and pass `--conversation-cache-mib 0` to turn off RAM parking. This uses the existing session
 file format, including for a layer split with split-session support. Give each server its own cache directory.
-When a request switches conversations, the server saves the outgoing session and looks for the best matching
-token prefix on disk. The directory keeps the most recently used snapshots under its byte limit across
+When a request switches conversations, the server saves the outgoing session and looks for the longest cached prompt that is a full
+token prefix of the new request. The directory keeps the most recently used snapshots under its byte limit across
 restarts. An orderly `/unload` also saves the active session. This option needs one session and replaces the
 server's manual `slot_save_path` option.
 
