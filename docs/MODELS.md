@@ -295,6 +295,18 @@ directly from the SSD.
 strata launch --family hy4-flash --model SQ-64
 ```
 
+### Reuse conversation prefixes on CUDA
+
+With FP16 conversation memory, Hy4-Flash can rewind to a shared prompt prefix when an agent rewrites the end of a conversation.
+Enable the optional SSD conversation cache with an absolute path to a local folder.
+
+```sh
+strata launch --family hy4-flash --model SQ-64 --kv fp16 --vision off --set "conversation-cache-dir=C:/Models/hy4-cache" --set conversation-cache-gib=2
+```
+
+The cache stores prompt token IDs and conversation state on disk. Use a private folder. If the shared prefix falls outside the
+saved window, Strata reads the prompt again.
+
 ## Inkling-2-Mini
 
 [Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) from Thinking Machines runs on its dedicated Strata shape
