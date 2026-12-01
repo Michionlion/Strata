@@ -1252,8 +1252,15 @@ class StrataEngine:
 
     def unload(self):
         """Release GPU/RAM between requests, retaining the spawn config for automatic reloading."""
-        self.close()
-        self.unloaded = True
+        cache = getattr(self, "disk_conversations", None)
+        try:
+            if cache is not None:
+                cache.save(self)
+        except EngineDied as exc:
+            print(f"[strata] SSD conversation cache could not save before unload: {exc}", flush=True)
+        finally:
+            self.close()
+            self.unloaded = True
 
     RESTART_RETRY_S = 15.0   # between the tries of restart(): a dying engine's VRAM may take a while to come back
 
@@ -2737,6 +2744,26 @@ class StrataEngine:
         return view
 
     def generate(self, ids, max_new, sampling, cancel, embeddings=None, prefill_only=False):
+        cache = getattr(self, "disk_conversations", None)
+        if cache is None:
+            yield from self._generate(ids, max_new, sampling, cancel, embeddings, prefill_only)
+            return
+        # The service owns the single-request FIFO around generate and unload.
+        text_ids = ids if not embeddings else ()
+        if not cancel.is_set():
+            try:
+                cache.prepare(self, text_ids)
+            except EngineDied:
+                # A failed transfer can end the engine after touching its live session.
+                # Reopen it once and read this request normally.
+                self.restart()
+        previous = self.last
+        try:
+            yield from self._generate(ids, max_new, sampling, cancel, embeddings, prefill_only)
+        finally:
+            cache.record(self, text_ids, previous)
+
+    def _generate(self, ids, max_new, sampling, cancel, embeddings=None, prefill_only=False):
         """Yields token ids, and None as a heartbeat every 10 s while the engine is quiet (reading a long prompt):
         the HTTP layer turns it into an SSE comment, which keeps clients' watchdogs calm and notices a client that
         has gone.  A consumer that stops early (or `cancel`) makes the engine STOP, so it does not run to max_new."""
@@ -9908,6 +9935,23 @@ def _main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> i
             raise SystemExit(f"[strata] {e}")
         print(f"[strata] slot save/restore on: {svc.slot_save_path} (session files are kept until deleted: "
               "about 1.2 GB per 63K-token conversation; restore only files this server wrote)", flush=True)
+    disk_cache = cfg.get("disk_conversation_cache")
+    if disk_cache is not None:
+        from serve.disk_conversations import DiskConversations
+
+        if (not isinstance(engine, StrataEngine) or engine.hy4_engine or engine.inkling_engine
+                or engine.batch or svc.slot_save_path):
+            raise SystemExit("[strata] disk_conversation_cache needs one Qwen session without slot_save_path")
+        try:
+            directory = slot_save_dir(disk_cache["directory"], cfg.get("cwd"))
+            budget = disk_cache.get("budget_mib", 8192)
+            minimum = disk_cache.get("min_tokens", 1024)
+            if type(budget) is not int or budget < 1 or type(minimum) is not int or minimum < 1:
+                raise ValueError("budget_mib and min_tokens must be positive integers")
+            engine.disk_conversations = DiskConversations(directory, budget, minimum)
+        except (KeyError, TypeError, ValueError, OSError) as exc:
+            raise SystemExit(f"[strata] disk_conversation_cache: {exc}") from exc
+        print(f"[strata] SSD conversation cache on: {directory}, up to {budget} MiB", flush=True)
     mode = str(cfg.get("anthropic_thinking") or "model")   # #278: "on_request" = only when the request asks
     if mode not in ("model", "on_request"):
         raise SystemExit(f"[strata] config anthropic_thinking must be \"model\" or \"on_request\", not {mode!r}")
