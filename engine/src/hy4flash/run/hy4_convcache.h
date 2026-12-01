@@ -163,10 +163,9 @@ public:
         return i;
     }
 
-    bool park(Runner& r, const std::vector<int32_t>& tok, int fwd) {
+    bool park(Runner& r, const std::vector<int32_t>& tok, int fwd, const std::string& restore_path = {}) {
         if (!on || fwd < min_tokens || (int)tok.size() < fwd) return false;
         const double t0 = now_s();
-        HCK(hipDeviceSynchronize());
         CcEntry e;
         CcHeader& h = e.h;
         memset(&h, 0, sizeof h);
@@ -193,7 +192,11 @@ public:
         for (int32_t t : e.toks) key = (key ^ (uint32_t)t) * 1099511628211ull;
         char name[64];
         snprintf(name, sizeof name, "%016llx.h4cc", (unsigned long long)key);
-        e.path = dir + "/" + name;
+        e.path = (std::filesystem::path(dir) / name).string();
+        // An identical token sequence can have a different prompt-end ring.
+        // Keep the selected file intact until restore uses its ring index.
+        if (e.path == restore_path) return false;
+        HCK(hipDeviceSynchronize());
         const std::string tmp = e.path + ".tmp";
         int fd = open_write(tmp);
         if (fd < 0) {
@@ -435,7 +438,7 @@ private:
             }
             if (n.compare(n.size() - 5, 5, ".h4cc") != 0) continue;
             CcEntry e;
-            e.path = de.path().string();
+            e.path = (std::filesystem::path(dir) / n).string();
             int fd = open_read(e.path);
             if (fd < 0) continue;
             bool ok = rd(fd, 0, &e.h, sizeof e.h);
