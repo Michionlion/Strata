@@ -186,6 +186,8 @@ public:
             h.nring = 2;
             h.ring_pos[1] = ck_pos;
         }
+        e.bytes = file_bytes(h);
+        if (e.bytes > budget) return false;
         e.toks.assign(tok.begin(), tok.begin() + fwd);
         uint64_t key = 1469598103934665603ull;
         for (int32_t t : e.toks) key = (key ^ (uint32_t)t) * 1099511628211ull;
@@ -219,7 +221,7 @@ public:
             fprintf(stderr, "[convcache] writing %s failed\n", e.path.c_str());
             return false;
         }
-        e.bytes = file_bytes(h);
+        const uint64_t saved_bytes = e.bytes;
         e.used = now_wall();
         for (size_t i = 0; i < ents_.size();) {
             const CcEntry& o = ents_[i];
@@ -232,7 +234,7 @@ public:
         }
         ents_.push_back(std::move(e));
         evict();
-        fprintf(stderr, "[convcache] parked %d tokens (%s, %.2f GB, ring sets at %d%s) in %.0f ms\n", fwd, name, ents_.back().bytes / 1e9, h.ring_pos[0],
+        fprintf(stderr, "[convcache] parked %d tokens (%s, %.2f GB, ring sets at %d%s) in %.0f ms\n", fwd, name, saved_bytes / 1e9, h.ring_pos[0],
                 h.nring == 2 ? (" and " + std::to_string(h.ring_pos[1])).c_str() : "", (now_s() - t0) * 1000.0);
         return true;
     }
