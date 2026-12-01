@@ -6227,6 +6227,7 @@ class SilentEngine(unittest.TestCase):
                 f.write("cudaMalloc: out of memory\n")
             self.assertIn("running out of RAM", engine.death_note())
 
+    @unittest.skipIf(os.name == "nt", "Windows process exits do not report POSIX signals")
     def test_death_note_names_a_finite_rttime_limit_on_signal_9(self):
         # #3238: a hard RLIMIT_RTTIME of 0 (PipeWire without rtkit) kills with -9 and no OOM; say so, not "out of RAM"
         import sys
@@ -6262,8 +6263,10 @@ class SilentEngine(unittest.TestCase):
             engine.log_path = os.path.join(d, "e.log")
             with open(engine.log_path, "w", encoding="utf-8") as f:
                 f.write("strata prefill: layer-major (layers 0..48): 6440 tokens in 1 super-chunk(s)\n")
-            for rc, words in ((0xC0000005, "access violation"), (0xC0000409, "stack buffer overrun"), (0xC000001D, "illegal instruction"),
-                              (-11, "SIGSEGV"), (-4, "SIGILL")):
+            cases = [(0xC0000005, "access violation"), (0xC0000409, "stack buffer overrun"), (0xC000001D, "illegal instruction")]
+            if os.name != "nt":
+                cases.extend([(-11, "SIGSEGV"), (-4, "SIGILL")])
+            for rc, words in cases:
                 engine.proc.poll.return_value = rc
                 note = engine.death_note()
                 with self.subTest(rc=rc):
@@ -6311,9 +6314,10 @@ class SilentEngine(unittest.TestCase):
                 engine._last_exit_code = None
                 with self.subTest(rc=rc, windows=True):
                     self.assertIn("running out of RAM", self._on_windows(engine))        # the engine's own log says bad_alloc
-            open(engine.log_path, "w").close()
-            engine.proc.poll.return_value = -9                                          # the kernel's kill (the OOM killer) stays the RAM story
-            self.assertIn("running out of RAM", engine.death_note())
+            if os.name != "nt":
+                open(engine.log_path, "w").close()
+                engine.proc.poll.return_value = -9                  # the kernel's kill (the OOM killer) stays the RAM story
+                self.assertIn("running out of RAM", engine.death_note())
 
     def test_prompt_chunks_set_the_wait(self):
         # a PP line every second, at 100 tok/s: far over a 0.3 s silence, but each chunk is on time for its size
