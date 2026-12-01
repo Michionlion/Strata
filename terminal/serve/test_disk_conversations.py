@@ -65,6 +65,20 @@ class DiskConversationTests(unittest.TestCase):
         cache.prepare(self.engine, self.b)
         self.assertEqual(self.engine.actions[-1], "restore")
 
+    def test_switch_restores_before_evicting_the_requested_snapshot(self):
+        cache = DiskConversations(self.directory, 1, 64)
+        self.complete(cache, self.a)
+        cache.prepare(self.engine, self.b)
+        self.complete(cache, self.b)
+        cache.prepare(self.engine, self.a)
+        self.assertEqual(self.engine.actions, ["save", "save", "restore"])
+        self.assertEqual(len(list(Path(self.directory).glob("*.bin"))), 1)
+
+        self.complete(cache, self.a)
+        cache.prepare(self.engine, self.b)
+        self.assertEqual(self.engine.actions[-2:], ["save", "restore"])
+        self.assertEqual(len(list(Path(self.directory).glob("*.bin"))), 1)
+
     def test_preserves_distinct_branches_that_share_a_long_prefix(self):
         cache = DiskConversations(self.directory, 2, 64)
         edited = self.a[:-1] + [500]
