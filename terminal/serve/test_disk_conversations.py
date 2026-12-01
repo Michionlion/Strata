@@ -65,6 +65,17 @@ class DiskConversationTests(unittest.TestCase):
         cache.prepare(self.engine, self.b)
         self.assertEqual(self.engine.actions[-1], "restore")
 
+    def test_preserves_distinct_branches_that_share_a_long_prefix(self):
+        cache = DiskConversations(self.directory, 2, 64)
+        edited = self.a[:-1] + [500]
+        self.complete(cache, self.a)
+        cache.prepare(self.engine, edited)
+        self.assertEqual(self.engine.actions, ["save"])
+        self.complete(cache, edited)
+        cache.prepare(self.engine, self.a + [1])
+        self.assertEqual(self.engine.actions, ["save", "save", "restore"])
+        self.assertEqual(len(list(Path(self.directory).glob("*.bin"))), 2)
+
     def test_invalid_snapshot_is_discarded(self):
         cache = DiskConversations(self.directory, 2, 64)
         self.complete(cache, self.a)
