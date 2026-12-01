@@ -4,7 +4,6 @@
 #pragma once
 #include <algorithm>
 #include <cerrno>
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -47,7 +46,7 @@ struct CcEntry {
     CcHeader h{};
     std::vector<int32_t> toks;
     uint64_t bytes = 0;
-    double used = 0;
+    std::filesystem::file_time_type used{};
 };
 
 class ConvCache {
@@ -225,7 +224,7 @@ public:
             return false;
         }
         const uint64_t saved_bytes = e.bytes;
-        e.used = now_wall();
+        e.used = std::filesystem::file_time_type::clock::now();
         for (size_t i = 0; i < ents_.size();) {
             const CcEntry& o = ents_[i];
             if (o.path == e.path || (o.h.ntok <= fwd && common(o.toks.data(), o.h.ntok, e.toks) == o.h.ntok)) {
@@ -319,13 +318,10 @@ private:
         for (const CcEntry& e : ents_) t += e.bytes;
         return t;
     }
-    static double now_wall() {
-        return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
-    }
     void touch(size_t i) {
-        ents_[i].used = now_wall();
+        ents_[i].used = std::filesystem::file_time_type::clock::now();
         std::error_code ec;
-        std::filesystem::last_write_time(ents_[i].path, std::filesystem::file_time_type::clock::now(), ec);
+        std::filesystem::last_write_time(ents_[i].path, ents_[i].used, ec);
     }
     void evict() {
         std::error_code ec;
@@ -452,7 +448,7 @@ private:
                 ok = rd(fd, sizeof(CcHeader), e.toks.data(), (size_t)h.ntok * 4);
                 e.bytes = (uint64_t)fsz;
                 auto ft = std::filesystem::last_write_time(de.path(), ec);
-                e.used = ec ? now_wall() : std::chrono::duration<double>(ft.time_since_epoch()).count();
+                e.used = ec ? std::filesystem::file_time_type::clock::now() : ft;
             }
             close_fd(fd);
             if (ok) {
