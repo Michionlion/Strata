@@ -473,7 +473,7 @@ inline int hy4_serve_main(const ServeOpts& o) {
         }
         const bool same_conv = start > 0 && (cc.ck_pos > 0 ? start >= cc.ck_pos - 64 : fwd - start <= 512);
         if (cc.on && dirty && fwd >= cc.min_tokens && (pk || !same_conv)) {
-            cc.park(r, tok, fwd);
+            cc.park(r, tok, fwd, pk.path);
             dirty = false;
         }
         if (pk) {
