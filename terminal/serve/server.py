@@ -3093,6 +3093,7 @@ class StrataEngine:
                 heard, allow = time.monotonic(), float(seconds)
                 continue
             if head == "FATAL":
+                self.ended = True   # never offer a partially restored engine while its process exits
                 raise EngineDied(line[6:].strip() or "the engine ended during a session restore")
             if head == "SERR":
                 parts = line.rstrip("\r\n").split(" ", 3)

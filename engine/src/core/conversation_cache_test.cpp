@@ -989,6 +989,25 @@ int main() {
               back[0].stage_parts.size() == 2, "a restored image's parts are all whole");
         auto none = conversation_checkpoints_split({}, 3);
         check(conversation_checkpoints_merge(std::move(none), back) && back.empty(), "no checkpoints: nothing to do");
+
+        std::vector<ConversationCheckpoint> disk{running({1, 2}, 3, 2)};
+        disk[0].stage_parts[0].ids = disk[0].ids;
+        disk[0].stage_parts[1].ids = {1, 9};
+        ConversationCheckpointSplit disk_parts;
+        check(!conversation_checkpoints_split_for_disk(std::move(disk), 2, disk_parts) &&
+              disk.size() == 1 && disk_parts.stage0.empty(), "disk refuses a stage checkpoint from another prefix");
+        disk[0].stage_parts[1].ids = disk[0].ids;
+        check(!conversation_checkpoints_split_for_disk(std::move(disk), 3, disk_parts),
+              "disk refuses a missing stage checkpoint");
+        disk[0].imgs = {{0, 1}};
+        disk[0].stage_parts[1].imgs = {{0, 9}};
+        check(!conversation_checkpoints_split_for_disk(std::move(disk), 2, disk_parts),
+              "disk refuses a stage checkpoint with different image keys");
+        disk[0].stage_parts[1].imgs = disk[0].imgs;
+        check(conversation_checkpoints_split_for_disk(std::move(disk), 2, disk_parts) &&
+              disk_parts.stage0.size() == 1 && disk_parts.parts[1][0].ids == disk_parts.stage0[0].ids &&
+              disk_parts.parts[0][0].imgs == disk_parts.stage0[0].imgs,
+              "disk splits checkpoint parts at the same prefix");
     }
     {
         // #1503, the cross-conversation leak: the retained K/V of a restored conversation must never be reused to

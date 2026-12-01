@@ -950,19 +950,25 @@ curl -X POST "http://127.0.0.1:8080/slots/0?action=restore" -H "Content-Type: ap
   RAM accounting to catch up. It trades later prefix-cache hits for room to save and cannot guarantee a save.
 - Clients still send their messages and images; the file holds engine state and token identity, not a chat export. A follow-up
   that continues the restored conversation reuses its state; a short tail may be read again. Only the deepest checkpoint is saved.
+- With `--layer-split`, the CUDA/HIP engine saves all stages in one file. Restore needs the same layer ranges in the same
+  order and the same stage running the MTP draft, if used. If automatic placement changes after a restart, pass the split
+  points from the original startup log to `--layer-split`. Single-stage sessions keep their existing file format.
+  The engine checks every stage before copying state back. It reads the file a second time to load each stage in turn.
+  Allow RAM for the largest stage’s saved K/V, checkpoint data and the configured free-memory floor.
 - A file is bound to the model files (sampled by size and first and last MiB, not by path) and to the settings that change what
   the cells mean (engine version, CUDA or HIP, `--kv`, `STRATA_KV_ROT`, `--kv-resident`, `--max-context`, `--mtp-window`, the
   rope configuration, a loaded control vector and the arithmetic switches). Sampling, seeds, draft tuning and the expert
-  tier are not in it. Do not change model files while their sessions are kept. The hash detects accidental corruption and does
+  tier are not in it. An edit between the sampled regions can go undetected if the file size stays the same.
+  Do not change model files while their sessions are kept. The hash detects accidental corruption and does
   not authenticate a file: restore only files this engine wrote.
 - Errors: `501` without `--slot-save-path` or with parallel requests; `400` for a slot other than 0, an unknown action, a refused
   file name or an invalid file; `404` for a missing file; `503` when the model is not loaded or RAM is short; `507` when the disk has
   no room; `500` for other I/O failures or an engine that ended. `error.published: true` means a save failed after its new
   file had replaced the old one. Requests must be `application/json` (else `415`) and come from no browser page, Strata's own
   page or a trusted origin.
-- Not supported with `--layer-split`, `--peer-device`, `--batch` or `--prompt-cache 0`. The engine has been run on Linux and CUDA
-  only for this feature. Exact token replay across restarts is not guaranteed: expert residency and CPU/GPU rounding can
-  change later output.
+- Not supported with `--peer-device`, `--batch` or `--prompt-cache 0`. The SYCL engine also refuses `--layer-split`.
+  Session files have been tested on Linux with CUDA. Expert residency and CPU/GPU rounding can change later output
+  across restarts.
 
 ### The web page (Chat, Images, Monitor, About)
 
