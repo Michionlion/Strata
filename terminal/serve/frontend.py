@@ -30,6 +30,8 @@ import jinja2
 import jinja2.ext
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
+from serve.server_parts.base import REASONING_WRAP_UP
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -3076,6 +3078,8 @@ class Hy4OutputParser(OutputParser):
                          declared_only=declared_only, deferred=deferred)
         from serve import hy4_dialect
         self._dialect = hy4_dialect.Hy4Dialect()
+        # Hy4's template puts the answer directly after its own closing tag.
+        self.wrap_up = REASONING_WRAP_UP.replace(THINK_END, hy4_dialect.THINK_END).rstrip()
 
     def feed(self, delta: str) -> list[Event]:
         return super().feed(self._dialect.feed(delta))
