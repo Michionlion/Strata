@@ -74,6 +74,11 @@ class DiskConversations:
             self.dirty = False
 
     def save(self, engine):
+        tokens = self._publish(engine)
+        if tokens is not None:
+            self._prune(engine, tokens, self.live)
+
+    def _publish(self, engine):
         self._reset_if_restarted(engine)
         if not self.dirty or len(self.live) < self.min_tokens or not engine.alive():
             return
@@ -88,17 +93,8 @@ class DiskConversations:
             temporary.write_bytes(data)
             temporary.replace(tokens)
             self.dirty = False
-            available = sorted(self._snapshots(), key=lambda entry: entry.used_at)
-            total = sum(entry.size for entry in available)
-            for entry in available:
-                if entry.tokens == tokens:
-                    continue
-                old = self._tokens(entry, engine.max_context)
-                replaces = common_prefix(old, self.live) == len(old)
-                if replaces or total > self.budget:
-                    self._remove(entry)
-                    total -= entry.size
             print(f"[strata] SSD conversation cache saved {result['tokens']} tokens", flush=True)
+            return tokens
         except (OSError, SessionRefused) as exc:
             print(f"[strata] SSD conversation cache save skipped: {exc}", flush=True)
         finally:
@@ -109,13 +105,29 @@ class DiskConversations:
             except OSError as exc:
                 print(f"[strata] SSD conversation cache cleanup: {exc}", flush=True)
 
+    def _prune(self, engine, tokens, live):
+        try:
+            available = sorted(self._snapshots(), key=lambda entry: entry.used_at)
+            total = sum(entry.size for entry in available)
+            for entry in available:
+                if entry.tokens == tokens:
+                    continue
+                old = self._tokens(entry, engine.max_context)
+                if total > self.budget or common_prefix(old, live) == len(old):
+                    self._remove(entry)
+                    total -= entry.size
+        except OSError as exc:
+            print(f"[strata] SSD conversation cache eviction skipped: {exc}", flush=True)
+
     def prepare(self, engine, ids):
         self._reset_if_restarted(engine)
         live_match = common_prefix(self.live, ids)
         if live_match >= self.min_tokens and live_match == len(self.live):
             return
 
-        self.save(engine)
+        # Keep the incoming snapshot available until restore has attempted to read it.
+        parked_live = self.live
+        parked = self._publish(engine)
         best = None
         best_match = max(live_match, self.min_tokens - 1)
         try:
@@ -147,6 +159,9 @@ class DiskConversations:
                 print(f"[strata] SSD conversation cache restored {result['tokens']} tokens", flush=True)
         except OSError as exc:
             print(f"[strata] SSD conversation cache lookup skipped: {exc}", flush=True)
+        finally:
+            if parked is not None:
+                self._prune(engine, parked, parked_live)
 
     def record(self, engine, ids, previous):
         self._reset_if_restarted(engine)
