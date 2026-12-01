@@ -180,6 +180,21 @@ class Hy4Serve(unittest.TestCase):
         self.assertTrue(prompt.endswith(f"<{HY}hy_start:opensource{HY}>assistant<{HY}hy_middle:opensource{HY}><think:opensource>"), prompt[-120:])
         self.assertIn("user<", prompt)
 
+    def test_thinking_budget_closes_with_the_native_tag(self):
+        self.start([self.ids_of("thinking about the answer " * 10), self.ids_of("Hello." + END)])
+        status, data = self.call("/v1/chat/completions", {
+            "messages": [{"role": "user", "content": "hi"}], "max_tokens": 200,
+            "thinking_budget_tokens": 5,
+        })
+        self.assertEqual(status, 200, data)
+        choice = json.loads(data)["choices"][0]
+        self.assertEqual(choice["message"]["content"].strip(), "Hello.")
+        self.assertEqual(choice["finish_reason"], "stop")
+        generations = self.gens()
+        self.assertEqual(len(generations), 2)
+        continuation = self.tk.decode([int(x) for x in generations[-1].split()[-1].split(",")])
+        self.assertTrue(continuation.endswith("</think:opensource>"), continuation[-120:])
+
     def test_no_think_and_sampling_keys(self):
         self.start([self.ids_of("Hi." + END)])
         status, data = self.call("/v1/chat/completions", {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 50, "temperature": 0.7, "top_p": 0.9, "top_k": 40,
