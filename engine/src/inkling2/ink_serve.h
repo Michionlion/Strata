@@ -26,6 +26,7 @@
 
 #include "ink_backend.h"
 #include "ink_batch.h"
+#include "ink_disk_prompt_cache.hpp"
 #include "ink_manifest.h"
 #include "ink_vision.h"
 #include "ink_vision_policy.h"
@@ -624,6 +625,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
     proto("READY %d stop hold holdb", eff_max_ctx);
 
     std::vector<ActiveReq> reqs(P);
+    DiskPromptCache disk_prompt(cfg.model_path, backend);
     std::unordered_map<std::string, int> req_id_to_slot;
     ServeInput in;
     in.start();
@@ -772,6 +774,14 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
                 reuse = full_match;
             }
         }
+        if (reuse == 0 && pg.images.empty()) {
+            reuse = disk_prompt.restore(rq.prompt_ids);
+            if (reuse) {
+                rq.cached_prefix.assign(rq.prompt_ids.begin(), rq.prompt_ids.begin() + reuse);
+                rq.prompt_ckpt_prefix = rq.cached_prefix;
+                rq.shared_prefix.clear();
+            }
+        }
         if (reuse == 0) {
             backend.reset_slot(rq.slot);
             rq.cached_prefix.clear();
@@ -801,7 +811,11 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
     bool quit_requested = false;
     auto handle_line = [&](const std::string& line) -> bool {
         if (line.empty()) return true;
-        if (line == "QUIT") { quit_requested = true; return false; }
+        if (line == "QUIT") {
+            if (P == 1 && !reqs[0].active) disk_prompt.save(reqs[0].prompt_ckpt_prefix);
+            quit_requested = true;
+            return false;
+        }
         if (line == "HELLO") {
             proto("HELLO ok engine=strata-inkling-%s arch=inkling2_loop backend=%s max_ctx=%d parallel=%d",
                   cfg.version.c_str(), backend.backend_name(), eff_max_ctx, P);
