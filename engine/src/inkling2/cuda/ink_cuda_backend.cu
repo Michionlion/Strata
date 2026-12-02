@@ -10,6 +10,7 @@
 #include "ink_dspark.cuh"
 #include "ink_rtx5090_bspec.cuh"
 #include "ink_runner.cuh"
+#include "ink_disk_session_io.hpp"
 #include "ink_5090_draft_policy.cuh"
 #include "ink_spec.cuh"
 #include "ink_topk.cuh"
@@ -844,6 +845,80 @@ public:
 
     // #6627: Save/restore slot's ShortConv (3.83 MB) + 40 SWA KV ring windows (<=160 MiB in host RAM) + DSpark SWA KV
     // so multi-turn chats and exact repeats reuse the full prior prompt even if hidden thinking or trailing tokens diverged!
+    uint64_t disk_prompt_bytes(int seq_len) const override {
+        if (!initialized_ || max_slots_ != 1 || seq_len < 1 || seq_len >= eff_max_ctx_ ||
+            model_.ls_active || runner_->elastic_kv.enabled || kv_dtype_ != KvDtype::FP8_E4M3 ||
+            (dspark_ && dspark_->ready && !dspark_->df2)) return 0;
+        const int swa_len = std::min(seq_len, strata::ink::kInkSwaWin);
+        uint64_t cells = 0;
+        for (const auto& kv : runner_->kv_desc) {
+            if (kv.kv_fmt != 1) return 0;
+            cells += kv.is_swa ? swa_len : seq_len;
+        }
+        return static_cast<uint64_t>(strata::ink::kInkVisits) * 3 * strata::ink::kInkSconvCh * sizeof(float) +
+               cells * 2 * (strata::ink::kInkKVDim + strata::ink::kInkKVHeads * sizeof(float));
+    }
+
+    bool disk_prompt_transfer(int seq_len, DiskSessionIo& io) override {
+        if (!disk_prompt_bytes(seq_len) || cudaSetDevice(gpu_id_) != cudaSuccess) return false;
+        if (io.reading() && !runner_->ensure_global_kv_cap(seq_len)) return false;
+        auto& ck = prompt_ckpts_[0];
+        if (io.reading()) {
+            ck.valid = false;
+            ck.has_dspark = false;
+            ck.seq_len = seq_len;
+            ck.swa_len = std::min(seq_len, strata::ink::kInkSwaWin);
+            ck.swa_start = seq_len - ck.swa_len;
+            const size_t swa_visits = std::count_if(std::begin(runner_->kv_desc), std::end(runner_->kv_desc),
+                                                    [](const auto& kv) { return kv.is_swa; });
+            const size_t swa_cells = swa_visits * ck.swa_len;
+            ck.sconv.resize(static_cast<size_t>(strata::ink::kInkVisits) * 3 * strata::ink::kInkSconvCh);
+            ck.swa_k.resize(swa_cells * strata::ink::kInkKVDim);
+            ck.swa_v.resize(ck.swa_k.size());
+            ck.swa_ksc.resize(swa_cells * strata::ink::kInkKVHeads * sizeof(float));
+            ck.swa_vsc.resize(ck.swa_ksc.size());
+        } else if (!ck.valid || ck.seq_len != seq_len) {
+            return false;
+        }
+        if (!io.block(ck.sconv.data(), ck.sconv.size() * sizeof(float)) ||
+            !io.block(ck.swa_k.data(), ck.swa_k.size()) || !io.block(ck.swa_v.data(), ck.swa_v.size()) ||
+            !io.block(ck.swa_ksc.data(), ck.swa_ksc.size()) || !io.block(ck.swa_vsc.data(), ck.swa_vsc.size())) return false;
+
+        // The file stores logical positions in order, irrespective of today's GPU/host split.
+        std::vector<uint8_t> buffer(2u << 20);
+        auto transfer = [&](void* address, size_t bytes) {
+            auto* kv = static_cast<uint8_t*>(address);
+            for (size_t offset = 0; offset < bytes; offset += buffer.size()) {
+                const size_t count = std::min(bytes - offset, buffer.size());
+                if (!kv) return false;
+                if (io.reading()) {
+                    if (!io.block(buffer.data(), count) ||
+                        cudaMemcpy(kv + offset, buffer.data(), count, cudaMemcpyDefault) != cudaSuccess) return false;
+                } else if (cudaMemcpy(buffer.data(), kv + offset, count, cudaMemcpyDefault) != cudaSuccess ||
+                           !io.block(buffer.data(), count)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        for (const auto& kv : runner_->kv_desc) {
+            if (kv.is_swa) continue;
+            const size_t gpu = std::min(seq_len, kv.dev_cap);
+            const size_t host = seq_len - gpu;
+            const size_t width = strata::ink::kInkKVDim;
+            const size_t scale = strata::ink::kInkKVHeads * sizeof(float);
+            if (host > static_cast<size_t>(kv.host_cap) ||
+                !transfer(kv.k_f8, gpu * width) || !transfer(kv.h_k_f8, host * width) ||
+                !transfer(kv.v_f8, gpu * width) || !transfer(kv.h_v_f8, host * width) ||
+                !transfer(kv.k_sc, gpu * scale) || !transfer(kv.h_k_sc, host * scale) ||
+                !transfer(kv.v_sc, gpu * scale) || !transfer(kv.h_v_sc, host * scale)) return false;
+        }
+        if (!io.finish()) return false;
+        if (!io.reading()) return true;
+        ck.valid = true;
+        return restore_prompt_checkpoint(0, seq_len);
+    }
+
     bool save_prompt_checkpoint(int slot, int seq_len) override {
         return save_checkpoint(slot, seq_len, false);
     }
