@@ -948,6 +948,11 @@ curl -X POST "http://127.0.0.1:8080/slots/0?action=restore" -H "Content-Type: ap
 - `--session-save-reclaim` (engine argument, off by default) lets a save that fails its RAM check first release reconstructible
   host caches (retained K/V, oldest unpinned parked conversations, unpinned checkpoints), and the server waits up to 30 s for
   RAM accounting to catch up. It trades later prefix-cache hits for room to save and cannot guarantee a save.
+- On Windows, set `STRATA_PAGEABLE_SESSION_IO=1` to allow disk save and restore staging to use pageable memory when
+  the physical-memory check fails. The engine checks Windows commit headroom, including job limits, with a margin of
+  at least 2 GiB or the configured conversation-cache floor, whichever is greater. When current headroom is short it
+  can probe commit without touching pages, allowing Windows to grow a managed page file. An explicit positive memory cap
+  or the presence of `STRATA_MEMORY_LIMIT_MIB` disables this fallback. Paging can increase save and restore latency.
 - Clients still send their messages and images; the file holds engine state and token identity, not a chat export. A follow-up
   that continues the restored conversation reuses its state; a short tail may be read again. Only the deepest checkpoint is saved.
 - With `--layer-split`, the CUDA/HIP engine saves all stages in one file. Restore needs the same layer ranges in the same
