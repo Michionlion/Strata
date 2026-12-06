@@ -879,6 +879,9 @@ bool same_timeline(const ConversationCheckpoint& a, const ConversationCheckpoint
 
 bool aligned_stages(const SavedConversation& first, const SavedConversation& stage) {
     return first.geometry == stage.geometry && first.cvec == stage.cvec &&
+#ifdef STRATA_WITH_LOOP
+           first.loop_key == stage.loop_key &&
+#endif
            same_timeline(first.live, stage.live) &&
            first.checkpoints.size() == stage.checkpoints.size() &&
            std::equal(first.checkpoints.begin(), first.checkpoints.end(), stage.checkpoints.begin(), same_timeline);
@@ -1472,6 +1475,9 @@ uint64_t stage_retained_bytes(const SavedConversation& image, bool first) {
 void keep_timeline(SavedConversation& to, SavedConversation& from) {
     to.geometry = from.geometry;
     to.cvec = from.cvec;
+#ifdef STRATA_WITH_LOOP
+    to.loop_key = from.loop_key;
+#endif
     auto take = [](ConversationCheckpoint& src) {
         ConversationCheckpoint cp;
         cp.ids = std::move(src.ids);

@@ -412,6 +412,10 @@ int main(int argc, char** argv) {
     for (int gu : {29, 16, 17, 22, 42, 18, 23})
         for (int dt : {42, 20, 6, 8}) check(gu, dt, 2560, 640, s, rng);
     check(21, 23, 2560, 768, s, rng);
+    // The three expert format pairs in Unsloth Qwen4 UD-IQ2_XXS.
+    check(16, 17, 2048, 512, s, rng);
+    check(17, 22, 2048, 512, s, rng);
+    check(22, 18, 2048, 512, s, rng);
     if (do_bench) bench(s, rng);
     std::printf("native_grouped_parity: %d failures\n", g_fail);
     cudaStreamDestroy(s);

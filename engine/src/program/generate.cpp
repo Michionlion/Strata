@@ -3926,7 +3926,7 @@ int main(int argc, char** argv) {
         if (!kp.empty() && std::getenv("STRATA_TRACE") != nullptr) std::fprintf(stderr, "strata trace: ROCM_KPACK_PATH=%s\n", kp.c_str());
     }
 #endif
-    // Load every CUDA kernel when the context is created, before the expert cache takes the free VRAM â€” EXCEPT when
+    // Load every CUDA kernel when the context is created, before the expert cache takes the free VRAM — EXCEPT when
     // running on sm_70 (V100 / Titan V) through the volta-forever libcuda shim, where EAGER forces multi-minute JIT
     // translation of unused sm_80+/sm_90+/sm_120 kernels (volta_forever.hpp switches the default to LAZY).
     if (strata::core::apply_default_cuda_module_loading()) {
@@ -19549,6 +19549,9 @@ int main(int argc, char** argv) {
                                     image.live.ids = std::move(part.live.ids);
                                     image.live.imgs = std::move(part.live.imgs);
                                     image.cvec = part.cvec;
+#ifdef STRATA_WITH_LOOP
+                                    image.loop_key = part.loop_key;
+#endif
                                     parts.stage0 = std::move(part.checkpoints);
                                 } else {
                                     parts.parts[k - 1] = std::move(part.checkpoints);
