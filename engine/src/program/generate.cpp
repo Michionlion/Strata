@@ -1800,6 +1800,39 @@ static std::string ram_note(const std::optional<strata::core::HostMemoryReading>
     return std::to_string(mem->available >> 20) + " MiB available, source " + strata::core::memory_source_name(mem->source);
 }
 
+// Disk checkpoint staging can be paged. Confirm Windows can back the allocation
+// and its margin before relaxing the ordinary physical-memory check.
+static bool pageable_session_room(uint64_t need, uint64_t floor, int64_t configured_limit) {
+#if defined(_WIN32)
+    const char* enabled = std::getenv("STRATA_PAGEABLE_SESSION_IO");
+    if (!enabled || std::strcmp(enabled, "1") || configured_limit > 0 || std::getenv("STRATA_MEMORY_LIMIT_MIB"))
+        return false;
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (!GlobalMemoryStatusEx(&memory)) return false;
+    const uint64_t commit = strata::platform::commit_available(memory.ullAvailPageFile, 0);
+    const uint64_t margin = std::max<uint64_t>(floor, 2048ULL << 20);
+    if (!strata::core::conversation_memory_admit(commit, need, margin)) {
+        if (need > SIZE_MAX - margin) return false;
+        const auto room = strata::platform::commit_available(memory.ullAvailPageFile,
+            strata::platform::commit_growth(memory.ullTotalPhys));
+        // When the staging alone already fits, Windows may also grant the margin
+        // by extending a managed page file beyond our conservative growth estimate.
+        if (commit < need && !strata::core::conversation_memory_admit(room, need, margin)) return false;
+        void* probe = VirtualAlloc(nullptr, static_cast<SIZE_T>(need + margin),
+                                   MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (!probe) return false;
+        VirtualFree(probe, 0, MEM_RELEASE);
+    }
+    std::fprintf(stderr, "strata serve: disk checkpoint using pageable staging (%llu MiB needed, %llu MiB commit available)\n",
+                 (unsigned long long)(need >> 20), (unsigned long long)(commit >> 20));
+    return true;
+#else
+    (void)need; (void)floor; (void)configured_limit;
+    return false;
+#endif
+}
+
 // ---- issue #31: what the watchdog prints before it stops a stalled engine
 struct MemSample {
     unsigned long long faults = 0, rss_mib = 0, avail_mib = 0, commit_mib = 0;   // faults: hard (Linux) / all (Windows)
@@ -19307,6 +19340,7 @@ int main(int argc, char** argv) {
                             const auto mem = strata::core::sample_host_memory();
                             const std::optional<uint64_t> avail = mem ? std::optional<uint64_t>(mem->available) : std::nullopt;
                             if (strata::core::conversation_memory_admit(avail, need, floor)) return true;
+                            if (pageable_session_room(need, floor, o.memory_limit_mib)) return true;
                             why = "not enough RAM to save the session (" +
                                   (need == UINT64_MAX ? std::string("unknown") : std::to_string(need >> 20)) +
                                   " MiB plus a floor of " + std::to_string((long long) o.conversation_cache_min_free_mib) +
@@ -19429,6 +19463,7 @@ int main(int argc, char** argv) {
                             const auto mem = strata::core::sample_host_memory();
                             const std::optional<uint64_t> avail = mem ? std::optional<uint64_t>(mem->available) : std::nullopt;
                             if (strata::core::conversation_memory_admit(avail, need, floor)) return true;
+                            if (pageable_session_room(need, floor, o.memory_limit_mib)) return true;
                             why = "not enough RAM to read it (" + std::to_string(need >> 20) + " MiB plus a floor of " +
                                   std::to_string((long long) o.conversation_cache_min_free_mib) + " MiB needed, " +
                                   ram_note(mem) + ")";
