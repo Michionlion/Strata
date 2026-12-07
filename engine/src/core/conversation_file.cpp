@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <climits>
 #include <cstdio>
@@ -1130,6 +1131,15 @@ uint64_t sat_add(uint64_t a, uint64_t b) { return a > UINT64_MAX - b ? UINT64_MA
 uint64_t sat_mul(uint64_t a, uint64_t b) { return a && b > UINT64_MAX / a ? UINT64_MAX : a * b; }
 } // namespace
 
+bool session_take_save_limit(std::string& args, uint64_t& limit) {
+    const auto space = args.find(' ');
+    if (space == std::string::npos || space + 1 == args.size()) return false;
+    const auto parsed = std::from_chars(args.data(), args.data() + space, limit);
+    if (parsed.ec != std::errc{} || parsed.ptr != args.data() + space) return false;
+    args.erase(0, space + 1);
+    return true;
+}
+
 uint64_t session_read_max_file_bytes(const SessionReadLimits& l) {
     const uint64_t open = UINT64_MAX;
     if (l.max_tokens == open || l.max_checkpoints == open || l.max_kv_layers == open) return l.max_file_bytes;
@@ -1166,6 +1176,12 @@ bool write_payload(const std::string& path, const SessionFileIdentity& id, uint3
         return false;
     }
     const uint64_t payload = sizing.n, total = kHeader + payload + kTrailer;
+    if (total > opt.max_file_bytes) {
+        st.error = SessionError::storage;
+        error = "session file: " + std::to_string(total) + " bytes exceeds the save limit of " +
+                std::to_string(opt.max_file_bytes) + " bytes";
+        return false;
+    }
     st.error = SessionError::io;
     if (opt.min_free_bytes) {
         uint64_t avail = 0;

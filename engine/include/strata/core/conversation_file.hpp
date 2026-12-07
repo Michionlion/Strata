@@ -161,7 +161,11 @@ struct SessionWriteOptions {
     SessionPhase phase;
     // tests: return an errno value to make a step fail ("write", "file_flush", "rename", "dir_flush"), 0 to go on
     std::function<int(const char* step)> fault;
+    uint64_t max_file_bytes = UINT64_MAX;  // includes the header and trailer, checked before creating a file or reading K/V
 };
+
+// Take the byte limit from the arguments of SAVE_MAX <bytes> <path>. A path can contain spaces.
+bool session_take_save_limit(std::string& args, uint64_t& limit);
 
 // Writes a temporary file beside `path` (a unique hidden name, created exclusively: never an existing file or link;
 // mode 0600 on POSIX), flushes it, renames it over `path` and, on POSIX, flushes the folder (Windows has no folder

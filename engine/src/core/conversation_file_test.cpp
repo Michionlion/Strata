@@ -247,6 +247,12 @@ void test_split_file(const fs::path& dir, const SessionFileIdentity& id, const S
           std::memcmp(file.data() + file.size() - 8, "STRSEND\x02", 8) == 0,
           "split: version 2 header and trailer");
 
+    SessionWriteOptions capped;
+    capped.max_file_bytes = file.size() - 1;
+    check(!session_file_write_split(path.string(), stages, id, bytes, error, capped, &status) &&
+          status.error == SessionError::storage && !status.published && slurp(path) == file,
+          "split: budget includes all stage directories and payloads");
+
     const std::array<const SavedConversation*, 2> expected{&first, &second};
     std::vector<SessionReadLimits> limits(2);
     std::array<std::vector<uint64_t>, 2> peaks;
@@ -676,6 +682,14 @@ int main() {
         check(!session_model_fingerprint({{"x", (dir / "absent").string()}}, f4, error), "fingerprint of a missing file fails");
     }
 
+    {
+        std::string args = "18446744073709551615 folder with spaces/save.bin";
+        uint64_t limit = 0;
+        check(session_take_save_limit(args, limit) && limit == UINT64_MAX && args == "folder with spaces/save.bin",
+              "SAVE_MAX reads the unsigned limit and preserves the full path");
+        for (std::string bad : {"", "3", "3 ", "-1 f", "3x f", "18446744073709551616 f"})
+            check(!session_take_save_limit(bad, limit), "SAVE_MAX rejects a malformed limit or missing path");
+    }
     // only the deepest checkpoint is worth a disk write: the next turn resumes from it
     {
         std::vector<ConversationCheckpoint> chain;
@@ -694,6 +708,19 @@ int main() {
         const fs::path p = dir / "streamed.bin";
         check(session_file_write(p.string(), meta, sources, id, written, error), "streamed write succeeds");
         check(slurp(p) == image, "streamed write equals the captured-image write");
+        SessionWriteOptions capped;
+        capped.max_file_bytes = image.size() - 1;
+        SessionStatus status;
+        bool read = false, started = false;
+        auto unread = sources;
+        for (auto& source : unread) source.read = [&](size_t, size_t, void*, size_t) { read = true; return false; };
+        capped.progress = [&](uint64_t, uint64_t) { started = true; };  // writer announces temporary file creation
+        check(!session_file_write(p.string(), meta, unread, id, written, error, capped, &status) &&
+              status.error == SessionError::storage && !status.published && !read && !started && slurp(p) == image,
+              "size limit refuses before temporary file or K/V transfer, keeping previous file");
+        capped.max_file_bytes = image.size();
+        check(session_file_write(p.string(), meta, sources, id, written, error, capped) && started && slurp(p) == image,
+              "exact file-size limit admits byte-identical streamed save");
         // a failing source leaves no file
         auto broken = sources;
         broken[1].read = [](size_t, size_t, void*, size_t) { return false; };

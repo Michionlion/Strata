@@ -899,6 +899,7 @@ class StrataEngine:
         self.max_context = int(args[args.index(ctx_flag) + 1]) if ctx_flag in args else 4096
         self.tail_role_token = inkling_dialect.tail_role_token_of(args)   # the engine's --tail-role-token (-1: none): where its prompt checkpoint sits (_slot_prefix)
         self.can_stop = False           # the engine honours a STOP line mid-request (READY <ctx> stop)
+        self.can_save_max = False        # a SAVE can carry a byte limit
         self.can_hold = False            # the engine takes GEN hold=N:ID (READY <ctx> ... hold)
         self.can_hold_batch = False      # ... and its --batch slots end at the hold too, BDONE hold (READY ... holdb)
         self.last = {}
@@ -986,6 +987,7 @@ class StrataEngine:
                 f = line.split()
                 self.max_context = int(f[1])
                 self.can_stop = "stop" in f[2:]
+                self.can_save_max = "save_max" in f[2:]
                 self.can_hold = "hold" in f[2:]
                 self.can_hold_batch = "holdb" in f[2:]
                 break
@@ -3186,11 +3188,11 @@ class StrataEngine:
         except (OSError, AttributeError, subprocess.TimeoutExpired):
             pass
 
-    def session_file(self, action: str, path: str) -> dict:
+    def session_file(self, action: str, path: str, *, max_bytes: int | None = None) -> dict:
         with self._exclusive_control():
-            return self._session_file(action, path)
+            return self._session_file(action, path, max_bytes)
 
-    def _session_file(self, action: str, path: str) -> dict:
+    def _session_file(self, action: str, path: str, max_bytes: int | None) -> dict:
         """Disk sessions: `SAVE <path>` / `RESTORE <path>` between requests (the caller holds the service FIFO).
         -> {"tokens", "bytes", "ms"}.  SessionRefused (kind, published) when the engine refused or failed the file and
         is still in step (`SERR <kind> <0|1> <reason>`).  Any line this exchange does not allow - an unknown or
@@ -3204,8 +3206,14 @@ class StrataEngine:
         that never ends is still ended."""
         if action not in ("save", "restore") or any(c in path for c in "\r\n\0"):
             raise ValueError("invalid session command")
+        command = "SAVE" if action == "save" else "RESTORE"
+        if max_bytes is not None:
+            if action != "save" or type(max_bytes) is not int or max_bytes < 0:
+                raise ValueError("invalid session save limit")
+            if self.can_save_max:
+                command = f"SAVE_MAX {min(max_bytes, (1 << 64) - 1)}"
         try:
-            self.proc.stdin.write(f"{'SAVE' if action == 'save' else 'RESTORE'} {path}\n")
+            self.proc.stdin.write(f"{command} {path}\n")
             self.proc.stdin.flush()
         except OSError:
             raise self._engine_died() from None
