@@ -1,4 +1,5 @@
 import unittest
+from os import utime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -102,3 +103,44 @@ class DiskConversationTests(unittest.TestCase):
         self.engine.gen += 1
         cache.prepare(self.engine, self.a)
         self.assertEqual(list(Path(self.directory).iterdir()), [])
+
+    def test_reopen_enforces_smaller_budget_before_any_request(self):
+        cache = DiskConversations(self.directory, 2, 64)
+        self.complete(cache, self.a)
+        cache.save(self.engine)
+        oldest, = Path(self.directory).glob("*.tokens")
+        utime(oldest, (1, 1))
+        self.complete(cache, self.b)
+        cache.save(self.engine)
+
+        cache = DiskConversations(self.directory, 1, 64)
+        self.assertFalse(oldest.exists())
+        self.assertFalse(oldest.with_suffix(".bin").exists())
+        cache.prepare(self.engine, self.b)
+        self.assertEqual(self.engine.actions, ["save", "save", "restore"])
+
+    def test_shorter_prefix_can_restore_an_edited_continuation(self):
+        cache = DiskConversations(self.directory, 2, 64)
+        self.complete(cache, self.a[:-1])
+        cache.save(self.engine)
+        self.complete(cache, self.a)
+        cache.save(self.engine)
+
+        cache = DiskConversations(self.directory, 2, 64)
+        cache.prepare(self.engine, self.a[:-1] + [900])
+        self.assertEqual(self.engine.actions, ["save", "save", "restore"])
+
+    def test_replacing_a_duplicate_keeps_an_older_unrelated_snapshot(self):
+        cache = DiskConversations(self.directory, 2, 64)
+        self.complete(cache, self.a)
+        cache.save(self.engine)
+        oldest, = Path(self.directory).glob("*.tokens")
+        utime(oldest, (1, 1))
+        self.complete(cache, self.a[1:])
+        cache.save(self.engine)
+        self.complete(cache, self.b)
+        cache.save(self.engine)
+        self.complete(cache, self.b)
+        cache.save(self.engine)
+        self.assertEqual(len(list(Path(self.directory).glob("*.tokens"))), 3)
+        self.assertTrue(oldest.exists())
