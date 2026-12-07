@@ -22045,6 +22045,39 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_INK_CONVERSATION_CACHE_DIR",
+   "backends": [
+    "cuda"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/inkling2/ink_disk_prompt_cache.hpp",
+     "line": 19,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "string",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "da2843bcd7",
+   "first_date": "2026-12-01",
+   "since": null,
+   "last_commit": "0cb7f465a6",
+   "last_date": "2026-12-05",
+   "status": "opt-in",
+   "owner": "inkling2",
+   "note": "Directory for a single CUDA Inkling FP8 prompt checkpoint across orderly server unloads. Unset disables disk parking.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_INK_CPU_PROF",
    "backends": [
     "cuda-hip"
@@ -45803,6 +45836,41 @@
    "status": "research",
    "owner": "program",
    "note": "[auto] diagnostic / trace / measurement switch by name or by code, not documented for users",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_PAGEABLE_SESSION_IO",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 1807,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "flag",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/DETAILS.md:958"
+   ],
+   "first_commit": "6aa06d58d5",
+   "first_date": "2026-12-05",
+   "since": null,
+   "last_commit": "6aa06d58d5",
+   "last_date": "2026-12-05",
+   "status": "opt-in",
+   "owner": "program",
+   "note": "Set to 1 on Windows to permit pageable staging for disk session save and restore when physical memory is short and commit headroom is sufficient.",
    "retire_after": "",
    "retired_in": ""
   },
