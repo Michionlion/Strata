@@ -1,0 +1,28 @@
+strata verify: capturing the 5-token window (1191 MiB of VRAM free)
+strata verify: capturing the 5-token window (913 MiB of VRAM free)
+strata verify: capturing the 1-token window (1117 MiB of VRAM free)
+strata verify: capturing the 1-token window (855 MiB of VRAM free)
+strata verify: capturing the 4-token window (1051 MiB of VRAM free)
+strata verify: capturing the 4-token window (803 MiB of VRAM free)
+strata verify: capturing the 3-token window (981 MiB of VRAM free)
+strata verify: capturing the 3-token window (737 MiB of VRAM free)
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32765 tokens (54410 ms)
+strata verify: captured the batch window over slots 0,0
+strata verify: captured the batch window over slots 0,0
+strata verify: captured the batch window over slots 1,1
+strata verify: captured the batch window over slots 1,1
+strata verify: captured the batch window over slots 2,2
+strata verify: captured the batch window over slots 2,2
+strata verify: captured the batch window over slots 2
+strata verify: captured the batch window over slots 2
+strata verify: capturing the 2-token window (533 MiB of VRAM free)
+strata verify: capturing the 2-token window (405 MiB of VRAM free)
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32767 tokens (66173 ms)
+strata verify: captured the batch window over slots 1
+strata verify: captured the batch window over slots 1
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32767 tokens (75728 ms)
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32765 tokens (75573 ms)
+strata verify: captured the batch window over slots 0
+strata verify: captured the batch window over slots 0
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32766 tokens (116620 ms)
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32765 tokens (116482 ms)

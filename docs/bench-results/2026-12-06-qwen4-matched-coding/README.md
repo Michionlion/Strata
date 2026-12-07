@@ -1,5 +1,7 @@
 # Qwen4-35B-A3B coding throughput on an RTX 5070 Ti and two RTX 2080 SUPERs
 
+The follow-up test measured per-GPU memory across ten consecutive warmed waves and updated the cuda reserve. [Follow-up report](../2026-12-07-qwen4-dual-turing-prefill/README.md)
+
 Both production managers served fork commit `68e42d53fe7241d4413dfbc159807b176745ccaf` on December 6, 2026. The Windows engine was rebuilt for SM120 and the Linux engine was built for SM75. Their Python serving code has the same SHA-256 after normalizing line endings.
 
 | Live setting | Winbe | cuda |
