@@ -1,0 +1,1287 @@
+{
+  "complete": true,
+  "baseline_observations": [
+    {
+      "sample": 1,
+      "native_pid_and_start": [
+        34441,
+        18128452
+      ],
+      "process_pid_mib_on_gpus": [
+        [
+          3193151,
+          7240
+        ],
+        [
+          3193151,
+          7280
+        ]
+      ],
+      "total_free_mib": [
+        561,
+        601
+      ],
+      "compute_apps": 2
+    },
+    {
+      "sample": 2,
+      "native_pid_and_start": [
+        34441,
+        18128452
+      ],
+      "process_pid_mib_on_gpus": [
+        [
+          3193151,
+          7240
+        ],
+        [
+          3193151,
+          7280
+        ]
+      ],
+      "total_free_mib": [
+        561,
+        601
+      ],
+      "compute_apps": 2
+    }
+  ],
+  "waves": [
+    {
+      "wave": 1,
+      "wall_seconds": 70.089,
+      "co_read_seconds": 58.73,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52584,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3967,
+          6575
+        ],
+        [
+          3960,
+          6863
+        ],
+        [
+          3970,
+          5796
+        ],
+        [
+          3965,
+          6108
+        ],
+        [
+          131,
+          157
+        ],
+        [
+          3914,
+          5844
+        ],
+        [
+          3903,
+          6110
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        0,
+        32769,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 2,
+      "wall_seconds": 69.929,
+      "co_read_seconds": 58.697,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52522,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3966,
+          6560
+        ],
+        [
+          3968,
+          6862
+        ],
+        [
+          3966,
+          5798
+        ],
+        [
+          3956,
+          6101
+        ],
+        [
+          129,
+          156
+        ],
+        [
+          3914,
+          5826
+        ],
+        [
+          3921,
+          6128
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        32769,
+        0,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "wall_seconds": 64.309,
+      "co_read_seconds": 52.995,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52838,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3962,
+          6556
+        ],
+        [
+          3964,
+          6868
+        ],
+        [
+          3908,
+          5800
+        ],
+        [
+          3910,
+          6120
+        ],
+        [
+          3971,
+          5802
+        ],
+        [
+          3971,
+          6119
+        ],
+        [
+          130,
+          123
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        0,
+        32769,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 4,
+      "wall_seconds": 64.248,
+      "co_read_seconds": 53.012,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52858,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3964,
+          6584
+        ],
+        [
+          3970,
+          6910
+        ],
+        [
+          3912,
+          5803
+        ],
+        [
+          3922,
+          6180
+        ],
+        [
+          3963,
+          5808
+        ],
+        [
+          3953,
+          6107
+        ],
+        [
+          128,
+          123
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        32769,
+        0,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 5,
+      "wall_seconds": 69.868,
+      "co_read_seconds": 58.764,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52609,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3966,
+          6537
+        ],
+        [
+          3964,
+          6910
+        ],
+        [
+          3966,
+          5808
+        ],
+        [
+          3963,
+          6119
+        ],
+        [
+          132,
+          162
+        ],
+        [
+          3911,
+          5810
+        ],
+        [
+          3921,
+          6123
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        0,
+        32769,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 6,
+      "wall_seconds": 69.913,
+      "co_read_seconds": 58.704,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52543,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3964,
+          6620
+        ],
+        [
+          3969,
+          6891
+        ],
+        [
+          3965,
+          5812
+        ],
+        [
+          3965,
+          6121
+        ],
+        [
+          131,
+          161
+        ],
+        [
+          3910,
+          5804
+        ],
+        [
+          3924,
+          6126
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        0,
+        32769,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 7,
+      "wall_seconds": 70.137,
+      "co_read_seconds": 58.939,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 8,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 8,
+          "superchunks": 8,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 58782,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3912,
+          6584
+        ],
+        [
+          3921,
+          6864
+        ],
+        [
+          3966,
+          5824
+        ],
+        [
+          3964,
+          6108
+        ],
+        [
+          132,
+          158
+        ],
+        [
+          3968,
+          5854
+        ],
+        [
+          3983,
+          6147
+        ],
+        [
+          131,
+          125
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        32769,
+        32769,
+        0
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 8,
+      "wall_seconds": 64.035,
+      "co_read_seconds": 53.025,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52871,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3957,
+          6640
+        ],
+        [
+          3965,
+          6938
+        ],
+        [
+          3912,
+          5808
+        ],
+        [
+          3905,
+          6176
+        ],
+        [
+          3971,
+          5823
+        ],
+        [
+          3965,
+          6111
+        ],
+        [
+          130,
+          123
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        0,
+        32769,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 9,
+      "wall_seconds": 64.43,
+      "co_read_seconds": 52.999,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52845,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3958,
+          6579
+        ],
+        [
+          3963,
+          6898
+        ],
+        [
+          3917,
+          5812
+        ],
+        [
+          3907,
+          6163
+        ],
+        [
+          3970,
+          5838
+        ],
+        [
+          3963,
+          6114
+        ],
+        [
+          131,
+          124
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        32769,
+        0,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    },
+    {
+      "wave": 10,
+      "wall_seconds": 64.158,
+      "co_read_seconds": 53.023,
+      "stage_rows_entries_chunks_free": {
+        "0..23": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 1,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            561
+          ]
+        },
+        "23..40": {
+          "joint_tokens": [
+            98302
+          ],
+          "log_entries": 7,
+          "superchunks": 7,
+          "chunk_tokens": [
+            16384
+          ],
+          "free_mib": [
+            601
+          ]
+        }
+      },
+      "primary_pass_ms": 52867,
+      "later_stage_streamed_experts_and_ms_in_order": [
+        [
+          3971,
+          6560
+        ],
+        [
+          3968,
+          6914
+        ],
+        [
+          3911,
+          5790
+        ],
+        [
+          3916,
+          6179
+        ],
+        [
+          3960,
+          5810
+        ],
+        [
+          3959,
+          6108
+        ],
+        [
+          131,
+          124
+        ]
+      ],
+      "graph_log": [],
+      "adverse": [],
+      "input_prompt_tokens": [
+        32770,
+        32770,
+        32769
+      ],
+      "reported_cache_n": [
+        32769,
+        0,
+        32768
+      ],
+      "completed_output_tokens": 1152,
+      "idle_observations": [
+        {
+          "sample": 1,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        },
+        {
+          "sample": 2,
+          "native_pid_and_start": [
+            34441,
+            18128452
+          ],
+          "process_pid_mib_on_gpus": [
+            [
+              3193151,
+              7240
+            ],
+            [
+              3193151,
+              7280
+            ]
+          ],
+          "total_free_mib": [
+            561,
+            601
+          ],
+          "compute_apps": 2
+        }
+      ]
+    }
+  ],
+  "wall_median_seconds": 67.149,
+  "native_median_seconds": 55.861000000000004
+}
