@@ -3,6 +3,7 @@
 
 #include "ink_backend.h"
 #include "ink_disk_session_io.hpp"
+#include "ink_pic_reuse.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -56,9 +57,10 @@ public:
         return pos;
     }
 
-    void save(std::vector<int32_t>& prefix) {
+    void save(std::vector<int32_t>& prefix, const std::vector<PicSpan>& pictures) {
         if (path_.empty() || prefix.size() < kMinTokens) return;
         const int pos = static_cast<int>(prefix.size());
+        if (!pics_match(pictures, pos, {})) return;  // only token IDs are stored in this format
         const uint64_t payload = backend_.disk_prompt_bytes(pos);
         const uint64_t total = size_for(pos, payload);
         if (!payload || total > kLimit) return;
@@ -91,7 +93,7 @@ private:
         uint64_t model;
         uint64_t tokens;
     };
-    static constexpr uint64_t kMagic = 0x314353444b4e49ull;   // format version 1
+    static constexpr uint64_t kMagic = 0x324353444b4e49ull;   // v1 may contain picture embeddings behind ordinary token IDs
     static constexpr uint64_t kMinTokens = 1024;
     static constexpr uint64_t kLimit = 3ull << 30;
     static uint64_t size_for(int pos, uint64_t payload) {

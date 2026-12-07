@@ -1008,11 +1008,12 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
                 reuse = full_match;
             }
         }
-        if (reuse == 0 && pg.images.empty()) {
+        if (!disk_on && reuse == 0 && pg.images.empty()) {
             reuse = disk_prompt.restore(rq.prompt_ids);
             if (reuse) {
                 rq.cached_prefix.assign(rq.prompt_ids.begin(), rq.prompt_ids.begin() + reuse);
                 rq.prompt_ckpt_prefix = rq.cached_prefix;
+                rq.ckpt_pics.clear();
                 rq.shared_prefix.clear();
             }
         }
@@ -1055,7 +1056,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
     auto handle_line = [&](const std::string& line) -> bool {
         if (line.empty()) return true;
         if (line == "QUIT") {
-            if (P == 1 && !reqs[0].active) disk_prompt.save(reqs[0].prompt_ckpt_prefix);
+            if (!disk_on && P == 1 && !reqs[0].active) disk_prompt.save(reqs[0].prompt_ckpt_prefix, reqs[0].ckpt_pics);
             quit_requested = true;
             return false;
         }
