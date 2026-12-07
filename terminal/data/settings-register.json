@@ -53199,6 +53199,36 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_PREFILL_CPU_SHARE_DRAINED",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 18154,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/BATCHING.md:271"
+   ],
+   "status": "opt-in",
+   "owner": "program",
+   "note": "Lets a synchronous prompt read use the pool after the pipelined decode windows finish. Requires STRATA_PREFILL_CPU_SHARE_BATCH=1.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_PREFILL_CPU_SHARE_MAX",
    "backends": [
     "cuda-hip"
