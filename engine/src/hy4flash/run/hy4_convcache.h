@@ -227,6 +227,7 @@ public:
         e.used = std::filesystem::file_time_type::clock::now();
         for (size_t i = 0; i < ents_.size();) {
             const CcEntry& o = ents_[i];
+            if (o.path == restore_path) { ++i; continue; }
             if (o.path == e.path || (o.h.ntok <= fwd && common(o.toks.data(), o.h.ntok, e.toks) == o.h.ntok)) {
                 if (o.path != e.path) std::filesystem::remove(o.path, ec);
                 ents_.erase(ents_.begin() + (long)i);
@@ -235,13 +236,28 @@ public:
             }
         }
         ents_.push_back(std::move(e));
-        evict();
+        if (restore_path.empty()) evict();
         fprintf(stderr, "[convcache] parked %d tokens (%s, %.2f GB, ring sets at %d%s) in %.0f ms\n", fwd, name, saved_bytes / 1e9, h.ring_pos[0],
                 h.nring == 2 ? (" and " + std::to_string(h.ring_pos[1])).c_str() : "", (now_s() - t0) * 1000.0);
         return true;
     }
 
     bool restore(Runner& r, const Pick& p, std::string& err) {
+        const bool ok = read_parked(r, p, err);
+        // Apply deferred eviction before refreshing the incoming file. If the budget holds just one
+        // snapshot, the outgoing conversation stays on disk while the incoming one is live.
+        evict();
+        if (ok) {
+            for (size_t i = 0; i < ents_.size(); ++i)
+                if (ents_[i].path == p.path) { touch(i); break; }
+        }
+        return ok;
+    }
+
+    int parked() const { return (int)ents_.size(); }
+
+private:
+    bool read_parked(Runner& r, const Pick& p, std::string& err) {
         // Parking the outgoing conversation can erase or move entries after best().
         auto it = std::find_if(ents_.begin(), ents_.end(), [&](const CcEntry& e) { return e.path == p.path; });
         if (it == ents_.end()) {
@@ -283,15 +299,11 @@ public:
             err = std::string("reading ") + e.path + " failed";
             return false;
         }
-        touch((size_t)(it - ents_.begin()));
         ck_pos = -1;
         fprintf(stderr, "[convcache] restored %d of %d parked tokens (ring set at %d) in %.0f ms\n", s, h.ntok, h.ring_pos[p.set], (now_s() - t0) * 1000.0);
         return true;
     }
 
-    int parked() const { return (int)ents_.size(); }
-
-private:
     static constexpr size_t STG = (size_t)64 << 20;
     uint8_t* stg_ = nullptr;
     uint8_t* ckbuf_ = nullptr;
