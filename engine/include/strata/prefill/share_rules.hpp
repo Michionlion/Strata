@@ -103,6 +103,10 @@ constexpr bool default_share_has_work(int64_t resident_slots, int64_t total_pair
     return total_pairs <= 0 || resident_slots < total_pairs;
 }
 
+constexpr bool batch_share_blocked(int active_slots, bool allow_drained, bool synchronous, bool pipeline_drained) {
+    return active_slots > 0 && !(allow_drained && synchronous && pipeline_drained);
+}
+
 // ---- which card layouts arm the default share (BW-F, two 16 GB cards) ----
 // Until 0.2.16 the default share was armed on one card only: a layer split left every prompt chunk below the staged-chunk limit to stream its experts over PCIe on each stage in turn, although
 // the stages already take the pool one at a time (prefill.cpp g_cpu_pool_busy).  Two RTX 5060 Ti 16 GB (PCIe 4.0 x8, 14.3 GB/s each, EPYC 7K62 with 48 cores, UD-Q4_K_XL, DFlash2, layer split auto K = 24),
