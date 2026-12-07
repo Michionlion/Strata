@@ -1,0 +1,29 @@
+Source warmup marker found: True
+strata serve: KV streaming: 93.33% of 600 block reads hit VRAM, 0.2 MiB read from RAM
+strata serve: KV streaming: 99.42% of 66660 block reads hit VRAM, 1.6 MiB read from RAM
+strata serve: KV streaming: 92.24% of 1173390 block reads hit VRAM, 366.7 MiB read from RAM
+[strata] coalesce: 2 waiting prompt(s) (65542 tokens) read with this request's 32771
+strata batch: co-read starting: 2 more prompt(s) with this request's 32766 tokens
+strata batch: co-read of 2 prompt(s) declined (prefill: multi-prompt read declined: no VRAM for a super-chunk on CUDA0 (127 MiB free; the smallest, 2048 tokens, needs 201 MiB with the 96 MiB margin))
+strata serve: KV streaming: 59.31% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+strata serve: KV streaming: 59.38% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+strata serve: KV streaming: 59.91% of 12840 block reads hit VRAM, 20.7 MiB read from RAM
+strata serve: KV streaming: 78.37% of 821595 block reads hit VRAM, 715.7 MiB read from RAM
+strata serve: KV streaming: 99.46% of 71730 block reads hit VRAM, 1.6 MiB read from RAM
+strata serve: KV streaming: 92.06% of 1134855 block reads hit VRAM, 362.9 MiB read from RAM
+[strata] coalesce: 2 waiting prompt(s) (65542 tokens) read with this request's 32771
+strata batch: co-read starting: 2 more prompt(s) with this request's 32766 tokens
+strata batch: co-read of 2 prompt(s) declined (prefill: multi-prompt read declined: no VRAM for a super-chunk on CUDA0 (49 MiB free; the smallest, 2048 tokens, needs 201 MiB with the 96 MiB margin))
+strata serve: KV streaming: 59.32% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+strata serve: KV streaming: 60.09% of 12840 block reads hit VRAM, 20.6 MiB read from RAM
+strata serve: KV streaming: 59.42% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+strata serve: KV streaming: 99.43% of 67810 block reads hit VRAM, 1.6 MiB read from RAM
+strata serve: KV streaming: 93.26% of 1165635 block reads hit VRAM, 316.7 MiB read from RAM
+[strata] coalesce: 2 waiting prompt(s) (65541 tokens) read with this request's 32771
+strata batch: co-read starting: 2 more prompt(s) with this request's 32766 tokens
+strata batch: co-read of 2 prompt(s) declined (prefill: multi-prompt read declined: no VRAM for a super-chunk on CUDA0 (49 MiB free; the smallest, 2048 tokens, needs 201 MiB with the 96 MiB margin))
+strata serve: KV streaming: 59.21% of 12835 block reads hit VRAM, 21.1 MiB read from RAM
+strata serve: KV streaming: 60.23% of 12840 block reads hit VRAM, 20.6 MiB read from RAM
+strata serve: KV streaming: 59.28% of 12835 block reads hit VRAM, 21.1 MiB read from RAM
+strata serve: KV streaming: 98.41% of 8485 block reads hit VRAM, 0.5 MiB read from RAM
+strata serve: KV streaming: 100.00% of 0 block reads hit VRAM, 0.0 MiB read from RAM
