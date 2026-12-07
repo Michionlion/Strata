@@ -683,6 +683,26 @@ class FakeEngineCase(unittest.TestCase):
         return res
 
 
+class ParallelCounterMetrics(FakeEngineCase):
+    def test_metrics_reports_engine_queue_counters(self):
+        self.start(2)
+        counters = {"queued": 2, "queue_wait_s": 0.125}
+        self.engine.par_counters.update(counters)
+        with mock.patch.object(server, "PAR_COUNTERS", True):
+            self.assertEqual(self.get("/metrics")["live"]["par_counters"], counters)
+            self.assertIsNot(self.svc.metrics()["live"]["par_counters"], self.engine.par_counters)
+        with mock.patch.object(server, "PAR_COUNTERS", False):
+            self.assertNotIn("par_counters", self.get("/metrics")["live"])
+
+    def test_metrics_handles_a_batch_engine_without_queue_counters(self):
+        self.start(2)
+        del self.engine.par_counters
+        with mock.patch.object(server, "PAR_COUNTERS", True):
+            live = self.get("/metrics")["live"]
+        self.assertEqual(live["parallel"], 2)
+        self.assertNotIn("par_counters", live)
+
+
 class CoalescedAdmission(FakeEngineCase):
     def test_cold_burst_starts_with_batch_admission(self):
         self.start(2)
