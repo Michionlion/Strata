@@ -2070,6 +2070,8 @@ class StrataEngine:
             self.waiting += 1
             self.wait_lens.append(entry)
             self.arrivals.append(entry[1])
+            if prompt is not None:
+                self.slot_cv.notify_all()
         beat = time.monotonic()
         try:
             while True:
@@ -2133,14 +2135,22 @@ class StrataEngine:
 
     def _release_preslot(self, cancel):
         """STRATA_COALESCE_PREFILL: the request that was given a slot ahead of its turn left before using it."""
-        slot = getattr(cancel, "_strata_preslot", None)
-        if slot is None:
-            return
-        cancel._strata_preslot = None
         with self.slot_cv:
+            pre = getattr(cancel, "_strata_preslot", None)
+            if pre is None:
+                return
+            cancel._strata_preslot = None
+            generation, slot = pre
+            if generation != self.gen:
+                return
             self.slot_busy[slot] = False
             self.slot_claims.discard(slot)
             self.slot_cv.notify_all()
+
+    def _has_cached_prefix(self, prompt):
+        """A batch slot can reuse enough of this prompt to keep its ordinary admission. Caller holds slot_cv."""
+        agreed = {}
+        return any(self._slot_prefix(b, prompt, agreed) >= self.SLOT_PREFIX_MIN for b in range(self.batch))
 
     def _coalesce(self, cancel, lead_prompt):
         """STRATA_COALESCE_PREFILL (the caller holds the control lines and sends its BGEN right after): reserve free slots
@@ -2148,19 +2158,30 @@ class StrataEngine:
         same layer-major pass as the BGEN's prompt.  Each follower finds its slot in cancel._strata_preslot."""
         picked = []
         total = len(lead_prompt)
-        def seen() -> int:
+        deadline = getattr(cancel, "_strata_queue_deadline", None)
+        until = time.monotonic() + COALESCE_WAIT_MS / 1000.0
+        if deadline is not None:
+            until = min(until, deadline)
+
+        def burst():
             now = time.monotonic()
-            with self.slot_cv:
-                return max(sum(1 for t in self.arrivals if now - t <= COALESCE_BURST_MS / 1000.0), 1 + len(self.wait_lens))
-        recent = seen()
-        if recent < COALESCE_MIN_REQS and COALESCE_WAIT_MS > 0:
-            time.sleep(0.010)                        # (the first request of a burst holds the lines before its neighbours have arrived)
-            recent = seen()
-        if recent < COALESCE_MIN_REQS:
-            return                                   # one or two requests on this engine: a plain read, at most 10 ms lost
-        if COALESCE_WAIT_MS > 0:
-            time.sleep(COALESCE_WAIT_MS / 1000.0)    # the requests of a burst reach the server a few ms apart
+            recent = sum(1 for t in self.arrivals if now - t <= COALESCE_BURST_MS / 1000.0)
+            return max(recent, 1 + len(self.wait_lens)) >= COALESCE_MIN_REQS
+
         with self.slot_cv:
+            if self._has_cached_prefix(lead_prompt):
+                return
+            # A quiet engine waits at most 10 ms to detect a burst. Once enough followers are present,
+            # it can start the joint read immediately.
+            self.slot_cv.wait_for(burst, timeout=min(0.010, max(0, until - time.monotonic())))
+            if burst():
+                desired = min(COALESCE_PREFILL, self.batch) - 1
+                self.slot_cv.wait_for(lambda: len(self.wait_lens) >= desired or cancel.is_set(),
+                                      timeout=max(0, until - time.monotonic()))
+            if deadline is not None and time.monotonic() >= deadline:
+                raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
+            if cancel.is_set() or not burst():
+                return
             for e in list(self.wait_lens):
                 if len(picked) >= COALESCE_PREFILL - 1:
                     break
@@ -2168,7 +2189,10 @@ class StrataEngine:
                 rq = e[4] if len(e) > 4 else None
                 if prompt is None or rq is None or rq is cancel or getattr(rq, "_strata_preslot", None) is not None:
                     continue
-                if getattr(rq, "_strata_co", False) or len(prompt) < 32 or total + len(prompt) > COALESCE_TOKENS:
+                if len(prompt) < 32 or total + len(prompt) > COALESCE_TOKENS:
+                    continue
+                deadline = getattr(rq, "_strata_queue_deadline", None)
+                if rq.is_set() or (deadline is not None and time.monotonic() >= deadline) or self._has_cached_prefix(prompt):
                     continue
                 slot = self.pick_slot(prompt)
                 if slot is None:
@@ -2176,8 +2200,7 @@ class StrataEngine:
                 self.slot_busy[slot] = True
                 self.slot_claims.add(slot)
                 self.slot_held[slot] = []
-                rq._strata_preslot = slot
-                rq._strata_co = True
+                rq._strata_preslot = (self.gen, slot)
                 total += len(prompt)
                 picked.append((slot, prompt))
         for slot, prompt in picked:
@@ -2346,10 +2369,16 @@ class StrataEngine:
         reused0 = None      # the first read's reused tokens: a continued leg's count includes this request's own output
         carry = {}          # #1869: the figures of the legs that ended in a hand-back to the solo path (the final DONE adds to them)
         yielded_legs = []    # prompt reads that gave way before producing output
-        ok = yield from self._take_control(cancel, len(prompt), new=True,
-                                           prompt=prompt if (COALESCE_PREFILL > 1 and not embeddings) else None)
+        # BCO carries token IDs only. Requests with image inputs need their own admission.
+        coalesce = (COALESCE_PREFILL > 1 and self.batch > 1 and not embeddings
+                    and not (sampling or {}).get("strata_hy4_images"))
+        ok = False
+        try:
+            ok = yield from self._take_control(cancel, len(prompt), new=True, prompt=prompt if coalesce else None)
+        finally:
+            if not ok and coalesce:
+                self._release_preslot(cancel)
         if not ok:
-            self._release_preslot(cancel)
             return
         holding, born = True, self.gen                  # (the engine it now has the control lines of)
         lines_q, sq = self.lines, self.slot_q           # #4451: ... and its queues; a restart makes new ones, and a request
@@ -2358,7 +2387,9 @@ class StrataEngine:
         slot, gen0, reserved = None, None, None
         pre = getattr(cancel, "_strata_preslot", None)
         if pre is not None:                             # STRATA_COALESCE_PREFILL: a request before this one read the prompt into this slot
-            slot, cancel._strata_preslot = pre, None
+            cancel._strata_preslot = None
+            if pre[0] == born:
+                slot = pre[1]
         phase = "none"            # solo -> (admit -> slot) ; "done" once the engine has finished with this request
         stop_sent = False
         admission_pending, admission_before = False, None   # the admission's DONE is partial until BADM 0 or BDONE
@@ -2375,6 +2406,19 @@ class StrataEngine:
                     lines_q, sq = self.lines, self.slot_q           # (it holds no slot of the engine before: nothing to lose)
                 with self.slot_cv:
                     alone = not any(self.slot_busy) and self.waiting == 0
+                    if (coalesce and alone and slot is None and not out and not yields and COALESCE_WAIT_MS > 0
+                            and self.SIDE_REQUEST_MIN <= len(prompt) <= COALESCE_TOKENS - 32
+                            and not self._has_cached_prefix(prompt)):
+                        # Give long, fresh requests in a burst a chance to join before choosing GEN.
+                        # GEN cannot share its prompt read with the BGEN followers.
+                        deadline = getattr(cancel, "_strata_queue_deadline", None)
+                        wait = COALESCE_WAIT_MS / 1000.0
+                        if deadline is not None:
+                            wait = max(0.0, min(wait, deadline - time.monotonic()))
+                        self.slot_cv.wait_for(lambda: self.waiting > 0 or cancel.is_set(), timeout=wait)
+                        if cancel.is_set():
+                            return
+                        alone = not any(self.slot_busy) and self.waiting == 0
                 if getattr(self, "inkling_engine", False) and self.batch > 1:
                     solo = alone and left > 1 and not embeddings and self._inkling_route(prompt) == 0
                 else:
@@ -2540,7 +2584,7 @@ class StrataEngine:
                         raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
                     self.slot_live[slot] = live
                     self._last_done = None                  # (#879: this admission's DONE decides below)
-                    if COALESCE_PREFILL > 1 and not embeddings:
+                    if coalesce and not out and not yields and pre is None:
                         self._coalesce(cancel, prompt)
                     self._send(f"{head} {','.join(str(int(t)) for t in prompt)}")
                     if deadline is not None:
