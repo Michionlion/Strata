@@ -18655,7 +18655,7 @@ int main(int argc, char** argv) {
         // one turn: serve every running stage, hand finished groups on, start what can start
         auto pump = [&](bool may_start) -> bool {
             ++pipe_tick;
-            const strata::program::PipeProbe::PumpScope p4_scope(p4);
+            strata::program::PipeProbe::PumpScope p4_scope(p4);
             if (p4.timing()) {
                 int nb = 0, nf = 0;
                 for (int k = 0; k < n_pipe; ++k) if (stage_group[(size_t) k] >= 0) ++nb;
@@ -18671,7 +18671,6 @@ int main(int argc, char** argv) {
             }
             if (bt_windows == 0 && !pipe_inflight()) {
                 bt_start = Clock::now();
-                p4.span_start(bt_start);
                 bt_wait0 = ver.ms_wait; bt_pool0 = ver.ms_pool;
                 bt_miss0 = drive.d.multi_misses; bt_hits0 = drive.d.cache_hits; bt_pcie0 = drive.d.pcie_experts;
                 if (pc.on()) pc.begin(pc_ex(), (int) g.n_layers);
@@ -18682,7 +18681,7 @@ int main(int argc, char** argv) {
                 strata::core::Verifier& vk = stage_verifier(k);
                 const auto p4_p0 = p4.now();
                 const int r = vk.batch_poll(win_pool_fn, win_pool_user, err);
-                p4.polled(p4_p0);
+                p4.polled(k, p4_p0);
                 if (r < 0) { std::printf("ERR %s\n", err.c_str()); return false; }
                 if (r == 0) continue;
                 p4.done(k, gi);
@@ -18692,8 +18691,8 @@ int main(int argc, char** argv) {
                 if (k + 1 < n_pipe) { G.stage = k + 1; G.since = pipe_tick; continue; }
                 // the last stage: the group's picks
                 const int32_t* outb = vk.batch_out();
-                if (pmtp && !pmtp_verdict(G, vk, outb)) return false;
                 const strata::program::PipeProbe::VerdictScope p4_verdict(p4);
+                if (pmtp && !pmtp_verdict(G, vk, outb)) return false;
                 for (int t = 0; t < G.S && !pmtp; ++t) {
                     BSlot& sl = bs[(size_t) (gi * GS + t)];
                     if (!sl.active) continue;
@@ -18982,8 +18981,8 @@ int main(int argc, char** argv) {
             // every slot done: the last commits have run before anything reads a slot (between windows nothing does)
             if (pmtp && !pipe_inflight() && !batch_on() && !pmtp_settle()) return false;
             if (!pipe_inflight() && !batch_on() && bt_windows > 0) {   // all idle: the timing line, as batch_step
-                const double w = (double) bt_windows, wall = std::chrono::duration<double, std::milli>(Clock::now() - bt_start).count();
-                p4.span_end(wall);
+                const double wall = std::chrono::duration<double, std::milli>(Clock::now() - bt_start).count();
+                p4_scope.finish();
                 pc.flush(wall, pc_ex());
                 char pa_txt[224] = "";
                 if (pipe_adapt_every > 0)
@@ -19002,7 +19001,7 @@ int main(int argc, char** argv) {
                     std::fprintf(stderr, " (read in the slots: %lld prompt tokens, %lld turns, %lld windows ahead)",
                                  (long long) bt_rd_rows, (long long) bt_rd_turns, (long long) bt_rd_ahead);
                 std::fprintf(stderr, "\n");
-                p4.flush();
+                p4.flush(wall);
                 pa_rounds = pa_swaps = 0;
                 pa_ms = 0;
                 for (int k = 0; k < n_pipe; ++k) {

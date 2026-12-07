@@ -41,13 +41,12 @@ int main() {
         { strata::program::PipeProbe::PumpScope s(off); }
         off.launched(0, 1, off.now());
         off.done(0, 1);
-        off.flush();
+        off.flush(0.0);
     }
     setenv("STRATA_P4_TIMING", "1", 1);
     {
         strata::program::PipeProbe on(4, 4);
         check(on.timing(), "STRATA_P4_TIMING turns the timing on");
-        on.span_start(on.now());
         for (int w = 0; w < 3; ++w)
             for (int k = 0; k < 4; ++k) {
                 strata::program::PipeProbe::PumpScope s(on);
@@ -55,12 +54,11 @@ int main() {
                 on.free_stage(1, k % 2 == 0);
                 const auto before = on.now();
                 on.launched(k, w, before);
-                on.polled(before);
+                on.polled(k, before);
                 on.done(k, w);
                 strata::program::PipeProbe::VerdictScope v(on);
             }
-        on.span_end(10.0);
-        on.flush();
+        on.flush(10.0);
     }
     unsetenv("STRATA_P4_TIMING");
     std::printf("window_limits_test: %d checks passed (window %d rows)\n", checks, (int) kVerifyMaxT);
