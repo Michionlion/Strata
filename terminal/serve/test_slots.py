@@ -161,6 +161,16 @@ class Slots(unittest.TestCase):
         self.assertEqual((b["id_slot"], b["filename"], b["n_saved"], b["n_written"]), (0, "a.bin", 62993, 1234))
         self.assertAlmostEqual(b["timings"]["save_ms"], 401.5)
 
+    def test_bounded_save_only_sends_the_limit_to_capable_engines(self):
+        engine = FakeEngine()
+        engine.script = ["SAVED 128 1000 1.0\n"]
+        path = str(Path(self.dir.name, "file with spaces.bin"))
+        engine.session_file("save", path, max_bytes=1000)
+        engine.can_save_max = True
+        engine.session_file("save", path, max_bytes=1000)
+        engine.session_file("save", path)
+        self.assertEqual(engine.proc.sent, [f"SAVE {path}\n", f"SAVE_MAX 1000 {path}\n", f"SAVE {path}\n"])
+
     def test_restore_answers_like_llama_server(self):
         self.post("/slots/0?action=save", {"filename": "b.bin"})
         s, b = self.post("/slots/0?action=restore", {"filename": "b.bin"})

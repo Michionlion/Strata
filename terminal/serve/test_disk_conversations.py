@@ -17,7 +17,7 @@ class Engine:
     def alive(self):
         return True
 
-    def session_file(self, action, path):
+    def session_file(self, action, path, *, max_bytes=None):
         self.actions.append(action)
         if action == "save":
             Path(path).write_bytes(bytes(600_000))
@@ -37,6 +37,33 @@ class DiskConversationTests(unittest.TestCase):
         previous = self.engine.last
         self.engine.last = {"prompt_tokens": len(prompt), "finish": "stop"}
         cache.record(self.engine, prompt, previous)
+
+    def test_automatic_save_leaves_room_for_token_index(self):
+        cache = DiskConversations(self.directory, 1, 64)
+        self.complete(cache, self.a)
+        session_bytes = 600_000
+        index_bytes = len(cache.live.tobytes())
+        cache.budget = session_bytes + index_bytes
+
+        def save(action, path, *, max_bytes):
+            self.assertEqual(max_bytes, session_bytes)
+            return Engine.session_file(self.engine, action, path)
+
+        self.engine.session_file = save
+        cache.save(self.engine)
+        self.assertEqual(sum(p.stat().st_size for p in Path(self.directory).iterdir()), cache.budget)
+        self.complete(cache, self.b)
+        cache.budget = index_bytes
+        cache.save(self.engine)
+        self.assertEqual(self.engine.actions, ["save"])
+
+        # Older engines write first. Recheck the reported size and remove only the unpublished new file.
+        del self.engine.session_file
+        before = set(Path(self.directory).iterdir())
+        cache.budget = session_bytes + index_bytes - 1
+        cache.save(self.engine)
+        self.assertEqual(self.engine.actions, ["save", "save"])
+        self.assertEqual(set(Path(self.directory).iterdir()), before)
 
     def test_alternating_threads_and_restart(self):
         cache = DiskConversations(self.directory, 2, 64)

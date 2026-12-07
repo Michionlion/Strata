@@ -86,11 +86,13 @@ class DiskConversations:
         session = tokens.with_suffix(".bin")
         temporary = tokens.with_suffix(".tmp")
         try:
-            result = engine.session_file("save", str(session))
-            data = self.live.tobytes()
-            if result["tokens"] < len(self.live) or result["bytes"] + len(data) > self.budget:
+            max_bytes = self.budget - len(self.live) * self.live.itemsize
+            if max_bytes <= 0:
                 return
-            temporary.write_bytes(data)
+            result = engine.session_file("save", str(session), max_bytes=max_bytes)
+            if result["tokens"] < len(self.live) or result["bytes"] > max_bytes:
+                return
+            temporary.write_bytes(self.live.tobytes())
             temporary.replace(tokens)
             self.dirty = False
             print(f"[strata] SSD conversation cache saved {result['tokens']} tokens", flush=True)

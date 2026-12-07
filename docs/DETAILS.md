@@ -884,7 +884,8 @@ file format, including for a layer split with split-session support. Give each s
 When a request switches conversations, the server saves the outgoing session and looks for the longest cached prompt that is a full
 token prefix of the new request. The directory keeps the most recently used snapshots under its byte limit across
 restarts. An orderly `/unload` also saves the active session. This option needs one session and replaces the
-server's manual `slot_save_path` option.
+server's manual `slot_save_path` option. Engines that advertise `save_max` skip a snapshot before writing its file
+if the session plus its token index exceeds the budget. Older engines write the session first and discard it if it is too large.
 
 The RAM figure the floor is checked against is the smallest of `MemAvailable`, the room under each cgroup limit visible to
 the engine (v2 `memory.max` and `memory.high`, v1 `memory.limit_in_bytes`, less clean inactive file cache) and the
