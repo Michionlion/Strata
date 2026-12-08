@@ -19377,7 +19377,7 @@ int main(int argc, char** argv) {
                         if (!prepare_pad((int) b)) return false;
                 }
             }
-            const strata::program::PipeProbe::PumpScope p4_scope(p4);
+            strata::program::PipeProbe::PumpScope p4_scope(p4);
             if (p4.timing()) {
                 int nb = 0, nf = 0;
                 for (int k = 0; k < n_pipe; ++k) if (stage_group[(size_t) k] >= 0) ++nb;
