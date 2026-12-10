@@ -1,0 +1,45 @@
+strata generate: KV streaming: 8192 of 196608 cells per QSA layer in VRAM, the K/V in 1.88 GiB of pinned RAM
+strata serve: 1445 MiB of VRAM free with everything loaded
+strata serve: CUDA1: 1297 MiB of VRAM free with everything loaded
+strata verify: capturing the 5-token window (1445 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 4.6 ms
+strata verify: capturing the 5-token window (1297 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 2.9 ms
+strata verify: capturing the 1-token window (1371 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 3.3 ms
+strata verify: capturing the 1-token window (1239 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 7.8 ms
+strata verify: capturing the 4-token window (1305 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 5.8 ms
+strata verify: capturing the 4-token window (1187 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 3.5 ms
+strata verify: capturing the 2-token window (1235 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 5.9 ms
+strata verify: capturing the 2-token window (1121 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 4.0 ms
+strata serve: KV streaming: 94.70% of 755 block reads hit VRAM, 0.2 MiB read from RAM
+[strata] done: 3 tokens in 1 s (16.2 tok/s) (stop, cancel=False), expert cache 35.8% hit (+4.4% of the routed experts over PCIe)
+[strata] coalesce: 2 waiting prompt(s) (65542 tokens) read with this request's 32772
+strata batch: co-read starting: 2 more prompt(s) with this request's 32767 tokens
+strata prefill: layer-major (layers 23..40): 98307 tokens in 1 super-chunk(s) of up to 20480 (R in pinned RAM, 1069 MiB VRAM free before), 3977 expert blobs streamed (10262.6 MB), 259 resident, 274 expert groups (274 on the FP16 path, 0 fused); 7755 ms (host: enqueueing the attention halves 3007, the experts 4749: waiting for the attention halves 4053, the routing tables 36)
+strata prefill: layer-major (layers 23..40): 98307 tokens in 1 super-chunk(s) of up to 20480 (R in pinned RAM, 1069 MiB VRAM free before), 3947 expert blobs streamed (10185.2 MB), 259 resident, 269 expert groups (269 on the FP16 path, 0 fused); 5625 ms (host: enqueueing the attention halves 1650, the experts 3975: waiting for the attention halves 3306, the routing tables 12)
+strata prefill: layer-major (layers 23..40): 98307 tokens in 1 super-chunk(s) of up to 20480 (R in pinned RAM, 1069 MiB VRAM free before), 3930 expert blobs streamed (10141.3 MB), 259 resident, 271 expert groups (271 on the FP16 path, 0 fused); 6862 ms (host: enqueueing the attention halves 2110, the experts 4752: waiting for the attention halves 4056, the routing tables 52)
+strata prefill: layer-major (layers 23..40): 98307 tokens in 1 super-chunk(s) of up to 20480 (R in pinned RAM, 1069 MiB VRAM free before), 3904 expert blobs streamed (10074.2 MB), 259 resident, 268 expert groups (268 on the FP16 path, 0 fused); 5124 ms (host: enqueueing the attention halves 1346, the experts 3778: waiting for the attention halves 3206, the routing tables 12)
+strata prefill: layer-major (layers 23..40): 98307 tokens in 1 super-chunk(s) of up to 20480 (R in pinned RAM, 1069 MiB VRAM free before), 3983 expert blobs streamed (10278.1 MB), 260 resident, 274 expert groups (274 on the FP16 path, 0 fused); 6873 ms (host: enqueueing the attention halves 2121, the experts 4751: waiting for the attention halves 4037, the routing tables 36)
+strata prefill: layer-major (layers 0..23): 98307 tokens in 6 super-chunk(s) of up to 20480 (R in VRAM, 1169 MiB VRAM free before), 30142 expert blobs streamed (71939.3 MB), 4551 resident, 2239 expert groups (2239 on the FP16 path, 0 fused); 43609 ms (host: enqueueing the attention halves 17761, the experts 25158: waiting for the attention halves 20654, the routing tables 161)
+strata prefill: layer-major (layers 23..40): 98307 tokens in 1 super-chunk(s) of up to 20480 (R in pinned RAM, 1069 MiB VRAM free before), 3936 expert blobs streamed (10156.8 MB), 259 resident, 269 expert groups (269 on the FP16 path, 0 fused); 5053 ms (host: enqueueing the attention halves 1345, the experts 3708: waiting for the attention halves 3144, the routing tables 12)
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32767 tokens (48789 ms)
+strata serve: KV streaming: 59.38% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+strata verify: captured the batch window over slots 0,0
+strata verify: captured the batch window over slots 0,0
+strata serve: KV streaming: 0.00% of 2570 block reads hit VRAM, 10.4 MiB read from RAM
+strata verify: captured the batch window over slots 1,1
+strata verify: captured the batch window over slots 1,1
+strata serve: KV streaming: 0.00% of 2565 block reads hit VRAM, 10.3 MiB read from RAM
+strata verify: captured the batch window over slots 2,2
+strata verify: captured the batch window over slots 2,2
+strata verify: captured the batch window over slots 0
+strata verify: captured the batch window over slots 0
+[strata] done: 384 tokens in 61 s (32.4 tok/s) (length, cancel=False), expert cache 50.8% hit (+0.3% of the routed experts over PCIe)
+[strata] done: 384 tokens in 61 s (33.2 tok/s) (length, cancel=False), expert cache 68.7% hit (+0.3% of the routed experts over PCIe)
+[strata] done: 384 tokens in 61 s (33.8 tok/s) (length, cancel=False), expert cache 67.2% hit

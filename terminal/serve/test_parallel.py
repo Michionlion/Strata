@@ -125,6 +125,12 @@ while True:
             active[b][1] = 0
             stopped.add(b)
         continue
+    if line.startswith("BCO "):
+        _, slot, ids = line.split()
+        if log:
+            log.write(f"BCO {slot} {len(ids.split(','))}\n"); log.flush()
+        print(f"BCOK {slot} {len(ids.split(','))}", flush=True)
+        continue
     if line.startswith(("GEN ", "BGEN ")):
         f = line.split()
         slot = int(f[1]) if f[0] == "BGEN" else None
@@ -675,6 +681,73 @@ class FakeEngineCase(unittest.TestCase):
         go(second)
         a.join(30)
         return res
+
+
+class ParallelCounterMetrics(FakeEngineCase):
+    def test_metrics_reports_engine_queue_counters(self):
+        self.start(2)
+        counters = {"queued": 2, "queue_wait_s": 0.125}
+        self.engine.par_counters.update(counters)
+        with mock.patch.object(server, "PAR_COUNTERS", True):
+            self.assertEqual(self.get("/metrics")["live"]["par_counters"], counters)
+            self.assertIsNot(self.svc.metrics()["live"]["par_counters"], self.engine.par_counters)
+        with mock.patch.object(server, "PAR_COUNTERS", False):
+            self.assertNotIn("par_counters", self.get("/metrics")["live"])
+
+    def test_metrics_handles_a_batch_engine_without_queue_counters(self):
+        self.start(2)
+        del self.engine.par_counters
+        with mock.patch.object(server, "PAR_COUNTERS", True):
+            live = self.get("/metrics")["live"]
+        self.assertEqual(live["parallel"], 2)
+        self.assertNotIn("par_counters", live)
+
+
+class CoalescedAdmission(FakeEngineCase):
+    def test_cold_burst_starts_with_batch_admission(self):
+        self.start(2)
+        with mock.patch.multiple(server, COALESCE_PREFILL=2, COALESCE_MIN_REQS=2, COALESCE_WAIT_MS=1000):
+            replies = self.race("a" * 2200, "b" * 2200)
+        self.assertEqual(len(replies), 2)
+        lines = [line.split() for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([line[0] for line in lines[:3]], ["BCO", "BGEN", "BGEN"])
+        self.assertNotEqual(lines[0][1], lines[1][1])
+        self.assertEqual(lines[0][1], lines[2][1])
+
+    def test_disabled_coalescing_keeps_solo_admission(self):
+        self.start(2)
+        with mock.patch.multiple(server, COALESCE_PREFILL=0, COALESCE_WAIT_MS=1000), \
+                mock.patch.object(self.engine, "_coalesce") as coalesce:
+            self.chat("a" * 2200)
+        self.assertTrue(self.log.read_text(encoding="utf-8").startswith("GEN "))
+        coalesce.assert_not_called()
+
+    def test_expired_follower_releases_only_its_own_generation(self):
+        self.start(2)
+        for generation in (self.engine.gen, self.engine.gen - 1):
+            with self.subTest(generation=generation):
+                follower = threading.Event()
+                follower._strata_preslot = (generation, 1)
+                follower._strata_queue_deadline = time.monotonic() - 1
+                self.engine.slot_busy[1] = True
+                self.engine.slot_claims.add(1)
+                with mock.patch.object(server, "COALESCE_PREFILL", 2), self.assertRaises(server.QueueWaitExpired):
+                    list(self.engine.generate_batched([1] * 512, 4, {}, follower))
+                self.assertEqual(self.engine.slot_busy[1], generation != self.engine.gen)
+                self.assertEqual(1 in self.engine.slot_claims, generation != self.engine.gen)
+
+    def test_coalescing_leaves_cached_followers_in_their_slots(self):
+        self.start(2)
+        held = [1] * 1024 + [self.engine.TURN_ID, 2]
+        follower = threading.Event()
+        with self.engine.slot_cv:
+            self.engine.slot_held[0] = held
+            self.engine.wait_lens.append([len(held) + 1, time.monotonic(), True, held + [3], follower])
+        with mock.patch.multiple(server, COALESCE_PREFILL=2, COALESCE_WAIT_MS=0, COALESCE_MIN_REQS=2), \
+                mock.patch.object(self.engine, "_send") as send:
+            self.engine._coalesce(threading.Event(), [4] * 1024)
+        send.assert_not_called()
+        self.assertEqual(self.engine.slot_held[0], held)
 
 
 class BatchLegAccounting(FakeEngineCase):

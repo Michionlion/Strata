@@ -658,6 +658,9 @@ def build(with_git=True):
         sites = reads[nm]
         kind, dstate, dflt = _merge_parse(sites)
         backends = sorted({s["backend"] for s in sites})
+        if nm == "STRATA_INK_CONVERSATION_CACHE_DIR":
+            # A shared header checks for an empty path. Only Inkling's CUDA backend provides disk snapshots.
+            kind, backends = "string", ["cuda"]
         e = {
             "name": nm,
             "backends": backends,

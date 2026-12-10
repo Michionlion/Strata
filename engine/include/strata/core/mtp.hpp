@@ -330,6 +330,9 @@ private:
     const void* wq(const char* name, int& type) const;
     bool make_q4_dense(const std::vector<uint8_t>& blob, std::string& err);
     bool make_q4_head(std::string& err);
+    void record_experts(int tokens, cudaStream_t stream);
+    void project_head(int tokens, int64_t rows, bool q8_ready, cudaStream_t stream);
+    const uint8_t* fp4_head_ = nullptr;
     void record_top2(int j);
     std::vector<int32_t> top2_, dvocab_host_;
     std::vector<float> lg_host_;

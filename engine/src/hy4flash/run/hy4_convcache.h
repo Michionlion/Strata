@@ -4,7 +4,6 @@
 #pragma once
 #include <algorithm>
 #include <cerrno>
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -47,7 +46,7 @@ struct CcEntry {
     CcHeader h{};
     std::vector<int32_t> toks;
     uint64_t bytes = 0;
-    double used = 0;
+    std::filesystem::file_time_type used{};
 };
 
 class ConvCache {
@@ -135,19 +134,20 @@ public:
     }
 
     struct Pick {
-        int ent = -1, start = 0, set = -1;
+        std::string path;
+        int start = 0, set = -1;
+        explicit operator bool() const { return !path.empty(); }
     };
 
     Pick best(const std::vector<int32_t>& ids) const {
         Pick p;
         const int T0 = (int)ids.size();
-        for (size_t i = 0; i < ents_.size(); ++i) {
-            const CcEntry& e = ents_[i];
+        for (const CcEntry& e : ents_) {
             int n = common(e.toks.data(), e.h.ntok, ids);
             for (int k = 0; k < e.h.nring; ++k) {
                 int s = start_for(n, e.h.ring_pos[k], T0);
                 if (s > p.start) {
-                    p.ent = (int)i;
+                    p.path = e.path;
                     p.start = s;
                     p.set = k;
                 }
@@ -162,10 +162,9 @@ public:
         return i;
     }
 
-    bool park(Runner& r, const std::vector<int32_t>& tok, int fwd) {
+    bool park(Runner& r, const std::vector<int32_t>& tok, int fwd, const std::string& restore_path = {}) {
         if (!on || fwd < min_tokens || (int)tok.size() < fwd) return false;
         const double t0 = now_s();
-        HCK(hipDeviceSynchronize());
         CcEntry e;
         CcHeader& h = e.h;
         memset(&h, 0, sizeof h);
@@ -185,12 +184,18 @@ public:
             h.nring = 2;
             h.ring_pos[1] = ck_pos;
         }
+        e.bytes = file_bytes(h);
+        if (e.bytes > budget) return false;
         e.toks.assign(tok.begin(), tok.begin() + fwd);
         uint64_t key = 1469598103934665603ull;
         for (int32_t t : e.toks) key = (key ^ (uint32_t)t) * 1099511628211ull;
         char name[64];
         snprintf(name, sizeof name, "%016llx.h4cc", (unsigned long long)key);
-        e.path = dir + "/" + name;
+        e.path = (std::filesystem::path(dir) / name).string();
+        // An identical token sequence can have a different prompt-end ring.
+        // Keep the selected file intact until restore uses its ring index.
+        if (e.path == restore_path) return false;
+        HCK(hipDeviceSynchronize());
         const std::string tmp = e.path + ".tmp";
         int fd = open_write(tmp);
         if (fd < 0) {
@@ -218,10 +223,11 @@ public:
             fprintf(stderr, "[convcache] writing %s failed\n", e.path.c_str());
             return false;
         }
-        e.bytes = file_bytes(h);
-        e.used = now_wall();
+        const uint64_t saved_bytes = e.bytes;
+        e.used = std::filesystem::file_time_type::clock::now();
         for (size_t i = 0; i < ents_.size();) {
             const CcEntry& o = ents_[i];
+            if (o.path == restore_path) { ++i; continue; }
             if (o.path == e.path || (o.h.ntok <= fwd && common(o.toks.data(), o.h.ntok, e.toks) == o.h.ntok)) {
                 if (o.path != e.path) std::filesystem::remove(o.path, ec);
                 ents_.erase(ents_.begin() + (long)i);
@@ -230,14 +236,35 @@ public:
             }
         }
         ents_.push_back(std::move(e));
-        evict();
-        fprintf(stderr, "[convcache] parked %d tokens (%s, %.2f GB, ring sets at %d%s) in %.0f ms\n", fwd, name, ents_.back().bytes / 1e9, h.ring_pos[0],
+        if (restore_path.empty()) evict();
+        fprintf(stderr, "[convcache] parked %d tokens (%s, %.2f GB, ring sets at %d%s) in %.0f ms\n", fwd, name, saved_bytes / 1e9, h.ring_pos[0],
                 h.nring == 2 ? (" and " + std::to_string(h.ring_pos[1])).c_str() : "", (now_s() - t0) * 1000.0);
         return true;
     }
 
     bool restore(Runner& r, const Pick& p, std::string& err) {
-        const CcEntry& e = ents_[(size_t)p.ent];
+        const bool ok = read_parked(r, p, err);
+        // Apply deferred eviction before refreshing the incoming file. If the budget holds just one
+        // snapshot, the outgoing conversation stays on disk while the incoming one is live.
+        evict();
+        if (ok) {
+            for (size_t i = 0; i < ents_.size(); ++i)
+                if (ents_[i].path == p.path) { touch(i); break; }
+        }
+        return ok;
+    }
+
+    int parked() const { return (int)ents_.size(); }
+
+private:
+    bool read_parked(Runner& r, const Pick& p, std::string& err) {
+        // Parking the outgoing conversation can erase or move entries after best().
+        auto it = std::find_if(ents_.begin(), ents_.end(), [&](const CcEntry& e) { return e.path == p.path; });
+        if (it == ents_.end()) {
+            err = "the parked conversation was evicted";
+            return false;
+        }
+        const CcEntry& e = *it;
         const int s = p.start;
         const double t0 = now_s();
         if (!r.kv_ensure(s + 16)) {
@@ -272,15 +299,11 @@ public:
             err = std::string("reading ") + e.path + " failed";
             return false;
         }
-        touch((size_t)p.ent);
         ck_pos = -1;
         fprintf(stderr, "[convcache] restored %d of %d parked tokens (ring set at %d) in %.0f ms\n", s, h.ntok, h.ring_pos[p.set], (now_s() - t0) * 1000.0);
         return true;
     }
 
-    int parked() const { return (int)ents_.size(); }
-
-private:
     static constexpr size_t STG = (size_t)64 << 20;
     uint8_t* stg_ = nullptr;
     uint8_t* ckbuf_ = nullptr;
@@ -307,13 +330,10 @@ private:
         for (const CcEntry& e : ents_) t += e.bytes;
         return t;
     }
-    static double now_wall() {
-        return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
-    }
     void touch(size_t i) {
-        ents_[i].used = now_wall();
+        ents_[i].used = std::filesystem::file_time_type::clock::now();
         std::error_code ec;
-        std::filesystem::last_write_time(ents_[i].path, std::filesystem::file_time_type::clock::now(), ec);
+        std::filesystem::last_write_time(ents_[i].path, ents_[i].used, ec);
     }
     void evict() {
         std::error_code ec;
@@ -426,7 +446,7 @@ private:
             }
             if (n.compare(n.size() - 5, 5, ".h4cc") != 0) continue;
             CcEntry e;
-            e.path = de.path().string();
+            e.path = (std::filesystem::path(dir) / n).string();
             int fd = open_read(e.path);
             if (fd < 0) continue;
             bool ok = rd(fd, 0, &e.h, sizeof e.h);
@@ -440,7 +460,7 @@ private:
                 ok = rd(fd, sizeof(CcHeader), e.toks.data(), (size_t)h.ntok * 4);
                 e.bytes = (uint64_t)fsz;
                 auto ft = std::filesystem::last_write_time(de.path(), ec);
-                e.used = ec ? now_wall() : std::chrono::duration<double>(ft.time_since_epoch()).count();
+                e.used = ec ? std::filesystem::file_time_type::clock::now() : ft;
             }
             close_fd(fd);
             if (ok) {
