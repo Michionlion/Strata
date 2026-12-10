@@ -1,0 +1,180 @@
+{
+  "release": "68e42d53fe7241d4413dfbc159807b176745ccaf",
+  "primary_reserve_mib": 1024,
+  "later_reserve_mib": 768,
+  "native_joint_prefill": [
+    {
+      "ordinal": 0,
+      "stages": {
+        "23..40": {
+          "max_chunk_tokens": 20480,
+          "free_before_mib": 685,
+          "reported_layer_major_entries": 6
+        },
+        "0..23": {
+          "max_chunk_tokens": 20480,
+          "free_before_mib": 913,
+          "reported_layer_major_entries": 1
+        }
+      },
+      "native_start": "strata batch: co-read starting: 2 more prompt(s) with this request's 32765 tokens",
+      "other_prompts_admitted": 2,
+      "native_elapsed_ms": 54410,
+      "native_end": "strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32765 tokens (54410 ms)"
+    },
+    {
+      "ordinal": 1,
+      "stages": {
+        "23..40": {
+          "max_chunk_tokens": 8192,
+          "free_before_mib": 337,
+          "reported_layer_major_entries": 14
+        },
+        "0..23": {
+          "max_chunk_tokens": 8192,
+          "free_before_mib": 467,
+          "reported_layer_major_entries": 1
+        }
+      },
+      "native_start": "strata batch: co-read starting: 2 more prompt(s) with this request's 32767 tokens",
+      "other_prompts_admitted": 2,
+      "native_elapsed_ms": 66173,
+      "native_end": "strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32767 tokens (66173 ms)"
+    },
+    {
+      "ordinal": 2,
+      "stages": {
+        "23..40": {
+          "max_chunk_tokens": 4096,
+          "free_before_mib": 273,
+          "reported_layer_major_entries": 26
+        },
+        "0..23": {
+          "max_chunk_tokens": 4096,
+          "free_before_mib": 385,
+          "reported_layer_major_entries": 1
+        }
+      },
+      "native_start": "strata batch: co-read starting: 2 more prompt(s) with this request's 32767 tokens",
+      "other_prompts_admitted": 2,
+      "native_elapsed_ms": 75728,
+      "native_end": "strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32767 tokens (75728 ms)"
+    },
+    {
+      "ordinal": 3,
+      "stages": {
+        "23..40": {
+          "max_chunk_tokens": 4096,
+          "free_before_mib": 273,
+          "reported_layer_major_entries": 26
+        },
+        "0..23": {
+          "max_chunk_tokens": 4096,
+          "free_before_mib": 385,
+          "reported_layer_major_entries": 1
+        }
+      },
+      "native_start": "strata batch: co-read starting: 2 more prompt(s) with this request's 32765 tokens",
+      "other_prompts_admitted": 2,
+      "native_elapsed_ms": 75573,
+      "native_end": "strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32765 tokens (75573 ms)"
+    },
+    {
+      "ordinal": 4,
+      "stages": {
+        "23..40": {
+          "max_chunk_tokens": 2048,
+          "free_before_mib": 217,
+          "reported_layer_major_entries": 50
+        },
+        "0..23": {
+          "max_chunk_tokens": 2048,
+          "free_before_mib": 307,
+          "reported_layer_major_entries": 1
+        }
+      },
+      "native_start": "strata batch: co-read starting: 2 more prompt(s) with this request's 32766 tokens",
+      "other_prompts_admitted": 2,
+      "native_elapsed_ms": 116620,
+      "native_end": "strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32766 tokens (116620 ms)"
+    },
+    {
+      "ordinal": 5,
+      "stages": {
+        "23..40": {
+          "max_chunk_tokens": 2048,
+          "free_before_mib": 217,
+          "reported_layer_major_entries": 50
+        },
+        "0..23": {
+          "max_chunk_tokens": 2048,
+          "free_before_mib": 307,
+          "reported_layer_major_entries": 1
+        }
+      },
+      "native_start": "strata batch: co-read starting: 2 more prompt(s) with this request's 32765 tokens",
+      "other_prompts_admitted": 2,
+      "native_elapsed_ms": 116482,
+      "native_end": "strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32765 tokens (116482 ms)"
+    }
+  ],
+  "same_pid_end_series": [
+    {
+      "phase": "before_admissions",
+      "pid": [
+        "96"
+      ],
+      "gpu_index_used_free_mib": [
+        "0, 7658, 307",
+        "1, 7756, 217"
+      ],
+      "compute_gpu_pid_used_mib": [
+        "00000000:02:00.0, 3120296, 7494",
+        "00000000:03:00.0, 3120296, 7664"
+      ]
+    },
+    {
+      "phase": "after_admission_1",
+      "pid": [
+        "96"
+      ],
+      "gpu_index_used_free_mib": [
+        "0, 7658, 307",
+        "1, 7756, 217"
+      ],
+      "compute_gpu_pid_used_mib": [
+        "00000000:02:00.0, 3120296, 7494",
+        "00000000:03:00.0, 3120296, 7664"
+      ]
+    },
+    {
+      "phase": "after_admission_2",
+      "pid": [
+        "96"
+      ],
+      "gpu_index_used_free_mib": [
+        "0, 7658, 307",
+        "1, 7756, 217"
+      ],
+      "compute_gpu_pid_used_mib": [
+        "00000000:02:00.0, 3120296, 7494",
+        "00000000:03:00.0, 3120296, 7664"
+      ]
+    },
+    {
+      "phase": "done_cuda-tuned-decode.jsonl",
+      "pid": [
+        "96"
+      ],
+      "gpu_index_used_free_mib": [
+        "0, 7658, 307",
+        "1, 7756, 217"
+      ],
+      "compute_gpu_pid_used_mib": [
+        "00000000:02:00.0, 3120296, 7494",
+        "00000000:03:00.0, 3120296, 7664"
+      ]
+    }
+  ],
+  "source": "Filtered native logs; ordinal 0 is the fresh control. Ordinals 1 through 5 are warmed 3-request waves."
+}

@@ -1,0 +1,43 @@
+strata serve: KV streaming: 93.75% of 560 block reads hit VRAM, 0.1 MiB read from RAM
+[strata] done: 3 tokens in 1 s (37.8 tok/s) (stop, cancel=False), expert cache 29.7% hit (+3.2% of the routed experts over PCIe)
+strata serve: KV streaming: 99.42% of 66795 block reads hit VRAM, 1.6 MiB read from RAM
+[strata] done: 256 tokens in 4 s (67.4 tok/s) (length, cancel=False), expert cache 78.1% hit (+0.7% of the routed experts over PCIe)
+strata serve: KV streaming: 90.87% of 1145100 block reads hit VRAM, 420.9 MiB read from RAM
+[strata] done: 384 tokens in 31 s (53.8 tok/s) (length, cancel=False), expert cache 75.2% hit (+1.0% of the routed experts over PCIe)
+[strata] coalesce: 2 waiting prompt(s) (65541 tokens) read with this request's 32772
+strata batch: co-read starting: 2 more prompt(s) with this request's 32767 tokens
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32767 tokens (66173 ms)
+strata serve: KV streaming: 59.51% of 12835 block reads hit VRAM, 20.9 MiB read from RAM
+strata serve: KV streaming: 0.00% of 2570 block reads hit VRAM, 10.4 MiB read from RAM
+strata serve: KV streaming: 0.00% of 2565 block reads hit VRAM, 10.3 MiB read from RAM
+[strata] done: 384 tokens in 78 s (37.4 tok/s) (length, cancel=False), expert cache 58.7% hit (+0.9% of the routed experts over PCIe)
+[strata] done: 384 tokens in 78 s (36.1 tok/s) (length, cancel=False), expert cache 24.6% hit (+3.4% of the routed experts over PCIe)
+[strata] done: 384 tokens in 78 s (36.5 tok/s) (length, cancel=False), expert cache 60.4% hit (+1.3% of the routed experts over PCIe)
+strata serve: KV streaming: 77.37% of 813890 block reads hit VRAM, 742.1 MiB read from RAM
+[strata] done: 256 tokens in 207 s (49.3 tok/s) (length, cancel=False), expert cache 75.5% hit (+1.0% of the routed experts over PCIe)
+strata serve: KV streaming: 99.44% of 68475 block reads hit VRAM, 1.6 MiB read from RAM
+[strata] done: 256 tokens in 6 s (60.5 tok/s) (length, cancel=False), expert cache 79.9% hit (+0.7% of the routed experts over PCIe)
+strata serve: KV streaming: 92.26% of 1129695 block reads hit VRAM, 352.4 MiB read from RAM
+[strata] done: 384 tokens in 34 s (54.7 tok/s) (length, cancel=False), expert cache 76.5% hit (+0.9% of the routed experts over PCIe)
+[strata] coalesce: 2 waiting prompt(s) (65541 tokens) read with this request's 32772
+strata batch: co-read starting: 2 more prompt(s) with this request's 32767 tokens
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32767 tokens (75728 ms)
+strata serve: KV streaming: 59.24% of 12835 block reads hit VRAM, 21.1 MiB read from RAM
+strata serve: KV streaming: 0.00% of 2570 block reads hit VRAM, 10.4 MiB read from RAM
+strata serve: KV streaming: 0.00% of 2565 block reads hit VRAM, 10.3 MiB read from RAM
+[strata] done: 384 tokens in 87 s (36.6 tok/s) (length, cancel=False), expert cache 20.0% hit (+4.7% of the routed experts over PCIe)
+[strata] done: 384 tokens in 87 s (37.5 tok/s) (length, cancel=False), expert cache 57.1% hit (+1.6% of the routed experts over PCIe)
+[strata] done: 384 tokens in 87 s (38.2 tok/s) (length, cancel=False), expert cache 56.8% hit (+0.9% of the routed experts over PCIe)
+strata serve: KV streaming: 99.46% of 71255 block reads hit VRAM, 1.6 MiB read from RAM
+[strata] done: 256 tokens in 5 s (64.2 tok/s) (length, cancel=False), expert cache 77.7% hit (+0.8% of the routed experts over PCIe)
+strata serve: KV streaming: 92.57% of 1186165 block reads hit VRAM, 354.9 MiB read from RAM
+[strata] done: 384 tokens in 34 s (53.9 tok/s) (length, cancel=False), expert cache 74.1% hit (+1.1% of the routed experts over PCIe)
+[strata] coalesce: 2 waiting prompt(s) (65542 tokens) read with this request's 32770
+strata batch: co-read starting: 2 more prompt(s) with this request's 32765 tokens
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32765 tokens (75573 ms)
+strata serve: KV streaming: 60.30% of 12840 block reads hit VRAM, 20.5 MiB read from RAM
+strata serve: KV streaming: 0.00% of 2565 block reads hit VRAM, 10.3 MiB read from RAM
+strata serve: KV streaming: 0.00% of 2565 block reads hit VRAM, 10.3 MiB read from RAM
+[strata] done: 384 tokens in 87 s (37.6 tok/s) (length, cancel=False), expert cache 21.2% hit (+4.4% of the routed experts over PCIe)
+[strata] done: 384 tokens in 87 s (38.3 tok/s) (length, cancel=False), expert cache 58.7% hit (+1.6% of the routed experts over PCIe)
+[strata] done: 384 tokens in 87 s (38.5 tok/s) (length, cancel=False), expert cache 58.6% hit (+1.9% of the routed experts over PCIe)

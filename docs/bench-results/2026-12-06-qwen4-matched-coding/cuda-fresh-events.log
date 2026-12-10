@@ -1,0 +1,14 @@
+strata generate: KV streaming: 8192 of 196608 cells per QSA layer in VRAM, the K/V in 1.88 GiB of pinned RAM
+strata serve: 933 MiB of VRAM free with everything loaded
+strata serve: CUDA1: 913 MiB of VRAM free with everything loaded
+strata serve: KV streaming: 93.33% of 600 block reads hit VRAM, 0.2 MiB read from RAM
+[strata] done: 3 tokens in 0 s (34.2 tok/s) (stop, cancel=False), expert cache 22.5% hit (+5.5% of the routed experts over PCIe)
+[strata] coalesce: 2 waiting prompt(s) (65542 tokens) read with this request's 32772
+strata batch: co-read starting: 2 more prompt(s) with this request's 32767 tokens
+strata batch: co-read: 2 more prompt(s) read in the same pass as this request's 32767 tokens (54440 ms)
+strata serve: KV streaming: 59.31% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+strata serve: KV streaming: 0.00% of 2565 block reads hit VRAM, 10.3 MiB read from RAM
+strata serve: KV streaming: 0.00% of 2570 block reads hit VRAM, 10.4 MiB read from RAM
+[strata] done: 384 tokens in 66 s (34.9 tok/s) (length, cancel=False), expert cache 77.7% hit (+0.3% of the routed experts over PCIe)
+[strata] done: 384 tokens in 67 s (32.5 tok/s) (length, cancel=False), expert cache 49.8% hit (+0.9% of the routed experts over PCIe)
+[strata] done: 384 tokens in 67 s (32.6 tok/s) (length, cancel=False), expert cache 51.9% hit

@@ -1,0 +1,43 @@
+strata serve: KV streaming: 93.33% of 600 block reads hit VRAM, 0.2 MiB read from RAM
+[strata] done: 3 tokens in 1 s (32.3 tok/s) (stop, cancel=False), expert cache 28.0% hit (+4.5% of the routed experts over PCIe)
+strata serve: KV streaming: 99.44% of 68380 block reads hit VRAM, 1.6 MiB read from RAM
+[strata] done: 256 tokens in 5 s (66.0 tok/s) (length, cancel=False), expert cache 79.5% hit (+0.7% of the routed experts over PCIe)
+strata serve: KV streaming: 92.10% of 1157940 block reads hit VRAM, 368.7 MiB read from RAM
+[strata] done: 384 tokens in 42 s (54.7 tok/s) (length, cancel=False), expert cache 77.3% hit (+0.8% of the routed experts over PCIe)
+[strata] coalesce: 2 waiting prompt(s) (65542 tokens) read with this request's 32771
+strata batch: co-read starting: 2 more prompt(s) with this request's 32766 tokens
+strata batch: co-read of 2 prompt(s) declined (prefill: multi-prompt read declined: no VRAM for a super-chunk on CUDA0 (129 MiB free; the smallest, 2048 tokens, needs 201 MiB with the 96 MiB margin))
+strata serve: KV streaming: 59.33% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+strata serve: KV streaming: 59.38% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+strata serve: KV streaming: 59.85% of 12840 block reads hit VRAM, 20.8 MiB read from RAM
+[strata] done: 384 tokens in 123 s (40.1 tok/s) (length, cancel=False), expert cache 68.3% hit (+0.3% of the routed experts over PCIe)
+[strata] done: 384 tokens in 123 s (7.9 tok/s) (length, cancel=False), expert cache 69.6% hit (+0.3% of the routed experts over PCIe)
+[strata] done: 384 tokens in 123 s (4.4 tok/s) (length, cancel=False), expert cache 29.5% hit (+3.7% of the routed experts over PCIe)
+strata serve: KV streaming: 79.73% of 780515 block reads hit VRAM, 637.4 MiB read from RAM
+[strata] done: 256 tokens in 206 s (52.6 tok/s) (length, cancel=False), expert cache 75.7% hit (+1.1% of the routed experts over PCIe)
+strata serve: KV streaming: 99.42% of 66920 block reads hit VRAM, 1.6 MiB read from RAM
+[strata] done: 256 tokens in 6 s (63.5 tok/s) (length, cancel=False), expert cache 79.3% hit (+0.7% of the routed experts over PCIe)
+strata serve: KV streaming: 91.79% of 1214465 block reads hit VRAM, 401.8 MiB read from RAM
+[strata] done: 384 tokens in 42 s (52.1 tok/s) (length, cancel=False), expert cache 76.9% hit (+0.9% of the routed experts over PCIe)
+[strata] coalesce: 2 waiting prompt(s) (65542 tokens) read with this request's 32771
+strata batch: co-read starting: 2 more prompt(s) with this request's 32766 tokens
+strata batch: co-read of 2 prompt(s) declined (prefill: multi-prompt read declined: no VRAM for a super-chunk on CUDA0 (49 MiB free; the smallest, 2048 tokens, needs 201 MiB with the 96 MiB margin))
+strata serve: KV streaming: 59.18% of 12835 block reads hit VRAM, 21.1 MiB read from RAM
+strata serve: KV streaming: 60.05% of 12840 block reads hit VRAM, 20.7 MiB read from RAM
+strata serve: KV streaming: 59.43% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+[strata] done: 384 tokens in 122 s (7.9 tok/s) (length, cancel=False), expert cache 24.9% hit (+3.4% of the routed experts over PCIe)
+[strata] done: 384 tokens in 122 s (4.4 tok/s) (length, cancel=False), expert cache 25.0% hit (+3.7% of the routed experts over PCIe)
+[strata] done: 384 tokens in 122 s (40.4 tok/s) (length, cancel=False), expert cache 75.3% hit
+strata serve: KV streaming: 99.44% of 69955 block reads hit VRAM, 1.6 MiB read from RAM
+[strata] done: 256 tokens in 5 s (64.9 tok/s) (length, cancel=False), expert cache 79.1% hit (+0.7% of the routed experts over PCIe)
+strata serve: KV streaming: 92.56% of 1137395 block reads hit VRAM, 340.9 MiB read from RAM
+[strata] done: 384 tokens in 41 s (57.8 tok/s) (length, cancel=False), expert cache 79.4% hit (+0.7% of the routed experts over PCIe)
+[strata] coalesce: 2 waiting prompt(s) (65542 tokens) read with this request's 32770
+strata batch: co-read starting: 2 more prompt(s) with this request's 32765 tokens
+strata batch: co-read of 2 prompt(s) declined (prefill: multi-prompt read declined: no VRAM for a super-chunk on CUDA0 (49 MiB free; the smallest, 2048 tokens, needs 201 MiB with the 96 MiB margin))
+strata serve: KV streaming: 60.20% of 12840 block reads hit VRAM, 20.6 MiB read from RAM
+strata serve: KV streaming: 59.14% of 12835 block reads hit VRAM, 21.1 MiB read from RAM
+strata serve: KV streaming: 59.31% of 12835 block reads hit VRAM, 21.0 MiB read from RAM
+[strata] done: 384 tokens in 122 s (4.4 tok/s) (length, cancel=False), expert cache 23.2% hit (+4.4% of the routed experts over PCIe)
+[strata] done: 384 tokens in 122 s (39.6 tok/s) (length, cancel=False), expert cache 73.4% hit
+[strata] done: 384 tokens in 122 s (7.9 tok/s) (length, cancel=False), expert cache 23.0% hit (+4.7% of the routed experts over PCIe)

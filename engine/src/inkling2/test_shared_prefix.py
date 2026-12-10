@@ -393,6 +393,40 @@ class PictureReuse(unittest.TestCase):
         e = self.engine()
         return e.request(ids, pin=None, images=images)[0]
 
+    def test_single_slot_disk_checkpoint_is_text_only_across_restart(self):
+        text = [10] * 1024 + [11, 12, 13]
+        picture = [10] * 1024 + P1
+        with tempfile.TemporaryDirectory() as cache:
+            env = dict(INK_TEST_SINGLE_MODEL=self.pic["a"], INK_TEST_VISION=self.vision,
+                       STRATA_INK_CONVERSATION_CACHE_DIR=cache)
+            def run(ids, images=()):
+                engine = Engine(extra_env=env)
+                try:
+                    return engine.request(ids, pin=None, images=images)
+                finally:
+                    engine.close()
+
+            self.assertEqual(run(text)[1], 0)
+            expected, reused = run(text)
+            self.assertEqual(reused, len(text) - 1)
+            self.assertEqual(run(picture, [self.pic["a"]])[1], 0)
+            self.assertEqual(run(text), (expected, len(text) - 1))
+            self.assertEqual(run(picture, [self.pic["a"]])[1], 0)
+            text_pads = [10] * 1024 + TEXT + [60] * PIC_ROWS + Q1
+            self.assertEqual(run(text_pads)[1], 0)
+
+            # v1 never recorded whether its prefix included a picture. Reject even a valid checksum.
+            path = os.path.join(cache, "prompt.inkc")
+            with open(path, "r+b") as f:
+                payload = bytearray(f.read()[:-8])
+                struct.pack_into("<Q", payload, 0, 0x314353444b4e49)
+                checksum = 14695981039346656037
+                for byte in payload:
+                    checksum = ((checksum ^ byte) * 1099511628211) & ((1 << 64) - 1)
+                f.seek(0)
+                f.write(payload + struct.pack("<Q", checksum))
+            self.assertEqual(run(text_pads)[1], 0)
+
     def test_the_same_picture_next_turn_is_reused_and_matches_cold(self):
         e = self.engine()
         t1, r1 = e.request(P1, pin=None, images=[self.pic["a"]])

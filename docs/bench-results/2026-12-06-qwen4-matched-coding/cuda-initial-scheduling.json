@@ -1,0 +1,35 @@
+[
+  {
+    "phase": "three_reviews",
+    "round": 1,
+    "http_queued_followers": 2,
+    "native_result": "declined",
+    "reason": "no VRAM for a super-chunk on CUDA0",
+    "available_mib": 127,
+    "smallest_chunk_tokens": 2048,
+    "required_mib_with_margin": 201,
+    "margin_mib": 96
+  },
+  {
+    "phase": "three_reviews",
+    "round": 2,
+    "http_queued_followers": 2,
+    "native_result": "declined",
+    "reason": "no VRAM for a super-chunk on CUDA0",
+    "available_mib": 49,
+    "smallest_chunk_tokens": 2048,
+    "required_mib_with_margin": 201,
+    "margin_mib": 96
+  },
+  {
+    "phase": "three_reviews",
+    "round": 3,
+    "http_queued_followers": 2,
+    "native_result": "declined",
+    "reason": "no VRAM for a super-chunk on CUDA0",
+    "available_mib": 49,
+    "smallest_chunk_tokens": 2048,
+    "required_mib_with_margin": 201,
+    "margin_mib": 96
+  }
+]

@@ -194,6 +194,22 @@ long prompts pay a few percent for the verify windows.
 Raw reports: [2x MTP](bench-results/2026-12-03-qwen4-35b-a3b-2x-v100-mtp/README.md),
 [1x MTP](bench-results/2026-12-03-qwen4-35b-a3b-1x-v100-mtp/README.md).
 
+### Full-vocabulary NVFP4 draft on Blackwell
+
+Build the CUDA engine with CUDA 13 or later and `-DCMAKE_CUDA_ARCHITECTURES=120-real` for an RTX 50-series GPU.
+The converter uses the Qwen4 BF16 MTP sidecar for the three routed expert matrices and the 248,320-row
+draft vocabulary projection. It copies the other dense draft tensors from the same model's existing runtime.
+Use the Q8 runtime from the preceding step and a llama.cpp `ggml-base` shared library with NVFP4 support.
+[BF16 sidecar](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/blob/d41263c4956a3c8eaec6b6f3b7139b0f82fb7f2e/mtp-Qwen4-35B-A3B-BF16.gguf)
+
+```sh
+python terminal/tools/qwen4_mtp_nvfp4.py --gguf mtp-Qwen4-35B-A3B-BF16.gguf \
+    --base-rt mtp/rt --ggml-base /path/to/libggml-base.so --out mtp/rt-nvfp4
+```
+
+On Windows, pass the path to `ggml-base.dll`. Select the new directory with `--mtp mtp/rt-nvfp4`.
+The target continues to verify draft tokens using its own output weights.
+
 ## 10. Vision (picture reader) on the CPU, resident in RAM
 
 Qwen4-35B-A3B ships `mmproj-BF16.gguf` (0.9 GB, `qwen3vl_merger`).  The reader that works with this model is the

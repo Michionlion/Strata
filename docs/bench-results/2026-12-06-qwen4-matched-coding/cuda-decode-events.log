@@ -1,0 +1,24 @@
+strata serve: KV streaming: 96.88% of 2400 block reads hit VRAM, 0.3 MiB read from RAM
+strata serve: KV streaming: 96.77% of 2480 block reads hit VRAM, 0.3 MiB read from RAM
+[strata] coalesce: 1 waiting prompt(s) (62 tokens) read with this request's 59
+strata serve: KV streaming: 96.77% of 2325 block reads hit VRAM, 0.3 MiB read from RAM
+strata serve: KV streaming: 96.88% of 2560 block reads hit VRAM, 0.3 MiB read from RAM
+[strata] done: 512 tokens in 15 s (40.2 tok/s) (length, cancel=False), expert cache 50.0% hit (+0.6% of the routed experts over PCIe)
+[strata] done: 512 tokens in 15 s (36.8 tok/s) (length, cancel=False), expert cache 63.5% hit (+0.6% of the routed experts over PCIe)
+[strata] done: 512 tokens in 15 s (42.0 tok/s) (length, cancel=False), expert cache 61.1% hit (+0.3% of the routed experts over PCIe)
+strata serve: KV streaming: 96.88% of 2560 block reads hit VRAM, 0.3 MiB read from RAM
+strata serve: KV streaming: 96.97% of 2640 block reads hit VRAM, 0.3 MiB read from RAM
+[strata] coalesce: 1 waiting prompt(s) (59 tokens) read with this request's 61
+strata serve: KV streaming: 96.77% of 2480 block reads hit VRAM, 0.3 MiB read from RAM
+strata serve: KV streaming: 96.77% of 2325 block reads hit VRAM, 0.3 MiB read from RAM
+[strata] done: 512 tokens in 13 s (40.4 tok/s) (length, cancel=False), expert cache 70.9% hit
+[strata] done: 512 tokens in 14 s (45.9 tok/s) (length, cancel=False), expert cache 65.9% hit
+[strata] done: 512 tokens in 14 s (43.3 tok/s) (length, cancel=False), expert cache 57.4% hit (+0.3% of the routed experts over PCIe)
+strata serve: KV streaming: 96.77% of 2325 block reads hit VRAM, 0.3 MiB read from RAM
+strata serve: KV streaming: 96.88% of 2400 block reads hit VRAM, 0.3 MiB read from RAM
+[strata] coalesce: 1 waiting prompt(s) (61 tokens) read with this request's 62
+strata serve: KV streaming: 96.88% of 2560 block reads hit VRAM, 0.3 MiB read from RAM
+strata serve: KV streaming: 96.77% of 2480 block reads hit VRAM, 0.3 MiB read from RAM
+[strata] done: 512 tokens in 13 s (41.9 tok/s) (length, cancel=False), expert cache 76.9% hit
+[strata] done: 512 tokens in 13 s (44.1 tok/s) (length, cancel=False), expert cache 57.7% hit (+0.3% of the routed experts over PCIe)
+[strata] done: 512 tokens in 13 s (46.4 tok/s) (length, cancel=False), expert cache 65.5% hit (+0.3% of the routed experts over PCIe)

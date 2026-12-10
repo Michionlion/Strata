@@ -1,0 +1,8 @@
+strata batch: slot 0 takes 32771 tokens (copied in 372.1 ms)
+strata batch: the prompt was read in 8 parts, the slots decoding 3403 ms between them
+strata batch: slot 1 takes 32772 tokens (copied in 374.5 ms)
+strata batch: the prompt was read in 8 parts, the slots decoding 3476 ms between them
+strata batch: slot 2 takes 32772 tokens (copied in 398.8 ms)
+strata batch: 320 windows, avg 3.26 rows, 35.75 ms/window = run 33.55 (CUDA0 GPU-reach wait 7.10 + CPU experts 25.39) + commit 0.52 + emit 1.12 + adapt wait 0.56; per stage (ms/window): CUDA0 wait 7.10 + pool 25.39; per layer-window: CPU experts 9.97, VRAM hits 17.62, PCIe 0.00; routed entries per window: VRAM 704.8 (58.6%), PCIe 0.0 (0.0%), CPU 497.2 (41.4%); adaptive tier: 80 rounds, 3959 experts swapped in; 37.0 rows/s over 28210 ms of wall time (admissions included)
+strata batch: MTP proposals accepted 447 of 596 (75.0%)
+strata batch: slot 2 gave back 33050 tokens of this conversation (all it holds) in 387.6 ms

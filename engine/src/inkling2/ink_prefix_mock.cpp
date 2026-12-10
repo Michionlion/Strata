@@ -66,6 +66,16 @@ public:
     bool supports_shared_checkpoint() const override { return !std::getenv("INK_TEST_NO_CHECKPOINT"); }
     bool save_shared_checkpoint(int s, int n) override { return save(s, n, shared[s]); }
     bool restore_shared_checkpoint(int s, int n) override { return restore(s, n, shared[s]); }
+    uint64_t disk_prompt_bytes(int n) const override { return sizeof(uint64_t) * (1 + n); }
+    bool disk_prompt_transfer(int n, ink2::DiskSessionIo& io) override {
+        auto& ck = prompt[0];
+        if (io.reading()) ck.prefix.resize(n);
+        if (static_cast<int>(ck.prefix.size()) != n || !io.block(&ck.recurrent, sizeof(ck.recurrent)) ||
+            !io.block(ck.prefix.data(), ck.prefix.size() * sizeof(int64_t)) || !io.finish()) return false;
+        if (!io.reading()) return true;
+        global[0] = ck.prefix;
+        return restore(0, n, ck);
+    }
     // the picture reader of the test: rows = the grid, every value a function of the pixels (so two pictures differ, the same picture gives the same rows);
     // one line per call into INK_TEST_ENCODE_LOG (the test counts them: a picture served from the cache does not come here)
     bool encode_image(const ink2::ImageRec& img, std::vector<float>& out, std::string&) override {
@@ -165,6 +175,10 @@ int main() {
     cfg.bopts.chunk = 64;
     cfg.bopts.max_ctx = 32768;
     cfg.draft_mode = "off";
+    if (const char* model_file = std::getenv("INK_TEST_SINGLE_MODEL")) {
+        cfg.bopts.parallel = 1;
+        cfg.model_path = model_file;
+    }
     if (const char* t = std::getenv("INK_TEST_TAIL_ROLE")) cfg.tail_role_token = std::atoll(t);   // --tail-role-token
     if (const char* v = std::getenv("INK_TEST_VISION")) {   // a folder with config.json + a tiny safetensors of the required tensor names (the test writes it)
         cfg.vision_path = v;

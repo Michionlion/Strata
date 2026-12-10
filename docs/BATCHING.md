@@ -270,6 +270,10 @@ With a layer split and `--batch-groups` above 1 a prompt is read in one run: eve
 read, however long it is (#1906). One GPU does not have this problem: there the slots decode between the prompt's
 chunks for `STRATA_BATCH_DECODE_SHARE` x the chunk's time.
 
+`STRATA_PREFILL_CPU_SHARE_DRAINED=1` lets a synchronous prompt read use the idle CPU pool after the pipelined
+decode windows finish. It requires `STRATA_PREFILL_CPU_SHARE_BATCH=1` and keeps the existing sharing rules while
+a prompt is read on a separate thread. Using the CPU for some experts can slightly change output values.
+
 `STRATA_PIPED_CONCURRENT=1` reads a prompt on a thread of its own while the slot groups keep decoding through the
 pipeline, instead of stopping them: the prompt's chunks and the slots' windows run on the same GPUs at once, on their
 own streams (the windows' at the device's highest priority on CUDA; `STRATA_PIPED_CONCURRENT_PRIO=0` keeps the default),

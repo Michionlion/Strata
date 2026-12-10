@@ -1,5 +1,9 @@
 // src/core/mtp.cpp - see include/strata/core/mtp.hpp.
 #include "strata/core/mtp.hpp"
+#ifdef STRATA_MTP_NVFP4
+#include "strata/kernels/mtp_nvfp4.hpp"
+#endif
+#include <cmath>
 #include "strata/core/mtp_head_rule.hpp"
 #include "strata/core/pin_budget.hpp"
 #include "strata/core/per_device_flag.hpp"
@@ -418,6 +422,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         expert_layout_ = shared->expert_layout_;
         expert_blob_bytes_ = shared->expert_blob_bytes_;
         tensors_ = shared->tensors_;
+        fp4_head_ = shared->fp4_head_;
         owns_weights_ = false;
         owns_draft_head_ = false;
     }
@@ -465,6 +470,28 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         }
         std::vector<uint8_t> blob;
         if (!read_file(rt_dir + "/dense.bin", blob, dense_trim)) { err = "mtp: cannot read dense.bin"; return false; }
+        const Tensor* packed_head = nullptr;
+        for (const auto& t : tensors_) {
+            if (t.off > blob.size() || t.bytes > blob.size() - t.off) {
+                err = "mtp: dense tensor outside dense.bin: " + t.name;
+                return false;
+            }
+            if (t.name != "mtp_w4a4_head.weight") continue;
+            constexpr uint64_t head_bytes = 256 + uint64_t(248320) * 2048 / 64 * 36;
+            if (packed_head || t.kind != "nvfp4_sm120" || t.rows != 248320 || t.cols != 2048 ||
+                t.off % 4 || t.bytes != head_bytes || g.n_embd != 2048 || g.n_ff != 512) {
+                err = "mtp: invalid Qwen4 NVFP4 draft head"; return false;
+            }
+            float scale;
+            std::memcpy(&scale, blob.data() + t.off, sizeof(scale));
+            if (!(scale > 0) || !std::isfinite(scale)) { err = "mtp: invalid NVFP4 head scale"; return false; }
+#ifdef STRATA_MTP_NVFP4
+            if (!strata::kernels::mtp_nvfp4_available()) { err = "mtp: no native NVFP4 kernel for this GPU"; return false; }
+#else
+            err = "mtp: this build lacks the Blackwell NVFP4 drafter"; return false;
+#endif
+            packed_head = &t;
+        }
         const cudaError_t alloc = cudaMalloc((void**) &dense_, blob.size());
         if (alloc != cudaSuccess) {
             size_t free_bytes = 0, total_bytes = 0;
@@ -474,7 +501,10 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
                   (info == cudaSuccess ? std::to_string(free_bytes >> 20) + " MiB" : "unknown");
             return false;
         }
-        cudaMemcpy(dense_, blob.data(), blob.size(), cudaMemcpyHostToDevice);
+        if (cudaMemcpy(dense_, blob.data(), blob.size(), cudaMemcpyHostToDevice) != cudaSuccess) {
+            err = "mtp: copying dense weights"; return false;
+        }
+        if (packed_head) fp4_head_ = dense_ + packed_head->off;
         vram_ += blob.size();
         if (q4_ && !make_q4_dense(blob, err)) return false;
     }
@@ -632,7 +662,9 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
                 }
             }
             vram_ += total_bytes;
-        } else {
+        } else
+#endif
+        {
             const uint64_t bytes = (uint64_t) g.n_expert * expert_blob_bytes_;
             uint64_t actual_bytes = 0;
             if (!file_size_bytes(rt_dir + "/experts.bin", actual_bytes)) { err = "mtp: cannot open experts.bin"; return false; }
@@ -657,47 +689,29 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
             for (uint64_t off = 0; off < bytes;) {
                 const uint64_t n = std::min<uint64_t>(chunk.size(), bytes - off);
                 if (std::fread(chunk.data(), 1, (size_t) n, f) != (size_t) n) { err = "mtp: experts.bin is truncated"; return false; }
-                cudaMemcpy(experts_ + off, chunk.data(), n, cudaMemcpyHostToDevice);
+                if (cudaMemcpy(experts_ + off, chunk.data(), n, cudaMemcpyHostToDevice) != cudaSuccess) {
+                    err = "mtp: copying expert weights"; return false;
+                }
                 off += n;
             }
             vram_ += bytes;
         }
+        if (fp4_head_) {
+            constexpr uint64_t qwen4_blob = 3ull * 512 * 2048 / 64 * 36 + 4 * sizeof(float);
+            if (!native_experts_ || expert_layout_.gu_type != 40 || expert_layout_.d_type != 40 ||
+                expert_blob_bytes_ != qwen4_blob || g.n_expert != 256) {
+                err = "mtp: NVFP4 draft head requires matching Qwen4 NVFP4 experts";
+                return false;
+            }
+            std::fprintf(stderr, "strata mtp: native Blackwell NVFP4 experts and full-vocabulary head loaded\n");
+        }
     }
-    // Pre-capture warmup: upload Q4S E8P / S1.5 device tables before any MTP CUDA/HIP graph capture begins.
+#if defined(STRATA_HAVE_Q4S)
     if (q4s_experts_ && !strata::kernels::q4s_init(device_)) {
         err = "mtp: Q4S device table initialization failed";
         return false;
-#else
-        const uint64_t bytes = (uint64_t) g.n_expert * expert_blob_bytes_;
-        uint64_t actual_bytes = 0;
-        if (!file_size_bytes(rt_dir + "/experts.bin", actual_bytes)) { err = "mtp: cannot open experts.bin"; return false; }
-        if (actual_bytes != bytes) {
-            err = "mtp: experts.bin size mismatch (got " + std::to_string(actual_bytes) + " B, expected " +
-                  std::to_string(bytes) + " B" + (native_experts_ ? "" : "; missing experts.txt?") + ")";
-            return false;
-        }
-        // Loader fix (0.1.15+loaderfix.2): each 64 MiB read below reached the disk as ~16k 4095-byte reads under
-        // MSVC's `basic_filebuf::xsgetn`, which is what made 675 MiB of drafter experts take minutes.
-        FILE* f = std::fopen((rt_dir + "/experts.bin").c_str(), "rb");
-        if (f == nullptr) { err = "mtp: cannot open experts.bin"; return false; }
-        struct Closer {
-            FILE* f;
-            ~Closer() { if (f != nullptr) std::fclose(f); }
-        } closer{f};
-        if (cudaMalloc((void**) &experts_, bytes) != cudaSuccess) { err = "mtp: the 512 experts do not fit in VRAM"; return false; }
-#if !defined(_WIN32)
-        strata::platform::advise_willneed(fileno(f), 0, bytes);
-#endif
-        std::vector<uint8_t> chunk(64u << 20);
-        for (uint64_t off = 0; off < bytes;) {
-            const uint64_t n = std::min<uint64_t>(chunk.size(), bytes - off);
-            if (std::fread(chunk.data(), 1, (size_t) n, f) != (size_t) n) { err = "mtp: experts.bin is truncated"; return false; }
-            cudaMemcpy(experts_ + off, chunk.data(), n, cudaMemcpyHostToDevice);
-            off += n;
-        }
-        vram_ += bytes;
-#endif
     }
+#endif
     const char* required[] = {"fc_embedding.weight", "fc_hidden.weight", "self_attn.q_proj.weight", "self_attn.k_proj.weight",
                               "self_attn.v_proj.weight", "self_attn.o_proj.weight", "mlp.shared_expert.gate_proj.weight",
                               "mlp.shared_expert.up_proj.weight", "mlp.shared_expert.down_proj.weight"};
@@ -1168,6 +1182,7 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
     const WeightRef* wo = wt.find("output.weight");
     if (!wo) { err = "mtp: output.weight is missing"; return false; }
     n_vocab_ = wo->ne1;
+    if (fp4_head_ && n_vocab_ != 248320) { err = "mtp: NVFP4 draft vocabulary mismatch"; return false; }
     if (head == nullptr || !head->loaded()) { err = "mtp: the draft layer needs the native head (--native)"; return false; }
     if (head_logits_ == nullptr &&
         cudaMalloc((void**) &head_logits_, (size_t) max_t_ * (size_t) n_vocab_ * sizeof(float)) != cudaSuccess) {
@@ -1610,6 +1625,55 @@ void MtpDrafter::norm_rope(float* data, const float* gamma, int rows, int cols, 
     else rope_neox_apply(data, data, rows, cols, (int) s.n_rot, st_.cos_tab, st_.sin_tab, p, cs);
 }
 
+void MtpDrafter::record_experts(int T, cudaStream_t cs) {
+    using namespace strata::kernels;
+    const int64_t K = ss_->k, N = g_->n_embd;
+#ifdef STRATA_MTP_NVFP4
+    if (fp4_head_) {
+        mtp_nvfp4_experts(experts_, ids_, mixed_, parts_, hit_xq_, hit_scratch_, T, (int) K, cs);
+        return;
+    }
+#endif
+#if defined(STRATA_HAVE_Q4S)
+    if (q4s_experts_) {
+        moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) expert_blob_bytes_, grp_ptr_,
+                           grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
+        strata::kernels::q4s_fwht128(mixed_, q4s_xr_, T, (int) N, cs);
+        strata::kernels::q4s_expert_grouped(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_,
+                                            (int64_t) T * K, (int64_t) T * K, q4s_xr_, hit_scratch_, parts_,
+                                            (int) N, (int) g_->n_ff, cs);
+        return;
+    }
+#endif
+    if (native_experts_) {
+        moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) expert_layout_.bytes, grp_ptr_,
+                           grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
+        native_quantize_q8_1(mixed_, hit_xq_, (int) N, T, cs);
+        native_expert_grouped(expert_layout_, grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_,
+                              (int64_t) T * K, (int64_t) T * K, hit_xq_, hit_scratch_, parts_, cs);
+    } else {
+        moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) strata::kernels::cpu::BLOB, grp_ptr_,
+                           grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
+        quantize_q8_0_scaled(mixed_, hit_xq_, hit_xs_, (int64_t) T * N, cs);
+        moe_grouped_s2(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_, (int64_t) T * K, (int64_t) T * K, hit_xq_,
+                       hit_xs_, hit_scratch_, parts_, cs);
+    }
+}
+
+void MtpDrafter::project_head(int T, int64_t nv, bool q8_ready, cudaStream_t cs) {
+    using namespace strata::kernels;
+#ifdef STRATA_MTP_NVFP4
+    if (fp4_head_ && !dhead_) {
+        mtp_nvfp4_head(fp4_head_, sample_, head_logits_, xq_, T, (int) nv, cs);
+        return;
+    }
+#endif
+    const int N = (int) g_->n_embd;
+    if (!q8_ready) native_quantize_q8_1(sample_, xq_, N, T, cs);
+    native_mmvq(dhead_ ? dhead_type_ : head_->type(), dhead_ ? dhead_ : head_->weights(),
+                xq_, head_logits_, N, (int) nv, T, cs);
+}
+
 bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
     using namespace strata::kernels;
     if (!decode_ready(err)) return false;   // this is the 512 experts' only reader
@@ -1743,30 +1807,7 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
             } catch (const std::exception& e) { err = std::string("mtp route-resident: ") + e.what(); return false; }
         }
         g_mp.stamp(9, cs);
-#if defined(STRATA_HAVE_Q4S)
-        if (q4s_experts_) {
-            moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) expert_blob_bytes_, grp_ptr_,
-                               grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
-            strata::kernels::q4s_fwht128(mixed_, q4s_xr_, T, (int) N, cs);
-            strata::kernels::q4s_expert_grouped(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_,
-                                                (int64_t) T * K, (int64_t) T * K, q4s_xr_, hit_scratch_, parts_,
-                                                (int) N, (int) g.n_ff, cs);
-        } else if (native_experts_) {
-#else
-        if (native_experts_) {
-#endif
-            moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) expert_layout_.bytes, grp_ptr_,
-                               grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
-            native_quantize_q8_1(mixed_, hit_xq_, (int) N, T, cs);
-            native_expert_grouped(expert_layout_, grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_,
-                                  (int64_t) T * K, (int64_t) T * K, hit_xq_, hit_scratch_, parts_, cs);
-        } else {
-            moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) strata::kernels::cpu::BLOB, grp_ptr_,
-                               grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
-            quantize_q8_0_scaled(mixed_, hit_xq_, hit_xs_, (int64_t) T * N, cs);
-            moe_grouped_s2(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_, (int64_t) T * K, (int64_t) T * K, hit_xq_,
-                           hit_xs_, hit_scratch_, parts_, cs);
-        }
+        record_experts(T, cs);
         g_mp.stamp(10, cs);
         if (branch_on) {
             if (cudaStreamWaitEvent(cs, sh_join_, 0) != cudaSuccess) { err = "mtp: the shared expert's join"; return false; }
@@ -1831,11 +1872,9 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
                         sample_ + t * N, dummy_inj_, cs);
         }
         g_mp.stamp(13, cs);
-        if (!q8_head) native_quantize_q8_1(sample_, xq_, (int) N, T, cs);
         const bool sub = dhead_ != nullptr;
         const int64_t nv = sub ? n_dvocab_ : n_vocab_;
-        native_mmvq(sub ? dhead_type_ : head_->type(), sub ? dhead_ : head_->weights(), xq_, head_logits_, (int) N,
-                    (int) nv, T, cs);
+        project_head(T, nv, q8_head, cs);
         g_mp.stamp(14, cs);
         if (coupled_rec_) {
             // coupled draft sampling: the target's chain and Philox draw for the row that will verify this draft
@@ -2629,7 +2668,8 @@ bool MtpDrafter::can_draft_slots(const BatchSlotDraft* items, int n_items) const
 #else
         if (sl->native_experts_) return false;
 #endif
-        if (sl->head_ != head_ || sl->dhead_ != dhead_ || sl->dhead_type_ != dhead_type_ ||
+        if (sl->experts_ != experts_ || sl->fp4_head_ != fp4_head_ ||
+            sl->head_ != head_ || sl->dhead_ != dhead_ || sl->dhead_type_ != dhead_type_ ||
             sl->dvocab_ != dvocab_ || sl->n_dvocab_ != n_dvocab_) return false;
         if (sl->st_.kv_hybrid || st_.kv_hybrid) return false;
         if (sl->st_.kv_rot != st_.kv_rot || sl->st_.kv_q4 != st_.kv_q4 || sl->st_.kv_int8 != st_.kv_int8) return false;
@@ -2948,11 +2988,7 @@ bool MtpDrafter::record_rest_slots(int T, int32_t* step_d, const int32_t* pos_d,
                     router_top10(logits_ + t * g.n_expert, 1, (int) g.n_expert, (int) K, ids_ + t * K, w_ + t * K, cs);
             }
         }
-        moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) strata::kernels::cpu::BLOB, grp_ptr_,
-                           grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
-        quantize_q8_0_scaled(mixed_, hit_xq_, hit_xs_, (int64_t) T * N, cs);
-        moe_grouped_s2(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_, (int64_t) T * K, (int64_t) T * K, hit_xq_,
-                       hit_xs_, hit_scratch_, parts_, cs);
+        record_experts(T, cs);
         if (use_branch) {
             if (cudaStreamWaitEvent(cs, sh_join_, 0) != cudaSuccess) {
                 err = "mtp batch: shared expert join wait failed";
@@ -3018,11 +3054,9 @@ bool MtpDrafter::record_rest_slots(int T, int32_t* step_d, const int32_t* pos_d,
                         bf16("hyper_connection_mixer.input_mix_weight_up.weight"), nullptr, EPS, gs, own_gr_,
                         sample_ + t * N, bm_dummy_inj_ + t * HC, cs);
         }
-        if (!q8_head) native_quantize_q8_1(sample_, xq_, (int) N, T, cs);
         const bool sub = dhead_ != nullptr;
         const int64_t nv = sub ? n_dvocab_ : n_vocab_;
-        native_mmvq(sub ? dhead_type_ : head_->type(), sub ? dhead_ : head_->weights(), xq_, head_logits_, (int) N,
-                    (int) nv, T, cs);
+        project_head(T, nv, q8_head, cs);
         if (argmax_rows_wanted()) {
             argmax_rows(head_logits_, T, (int) nv, arg_scratch_, out_ids_, cs);
         } else {
