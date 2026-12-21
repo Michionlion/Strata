@@ -941,6 +941,16 @@ struct NcEngine::Impl {
     static constexpr size_t kMaxCheckpoints = 4;
     std::vector<PrefixCheckpoint> checkpoints;
     NcPrefixKvTracker prefix_kv;
+    // The inactive slot owns its own attention, recurrence and prefix history.
+    // Device allocations live in GpuCtx; selecting a slot only swaps handles.
+    int selected = 0;
+    std::vector<GdpState> other_gdp;
+    std::vector<DsaCache> other_dsa;
+    NcPrefixKvTracker other_prefix;
+    std::vector<PrefixCheckpoint> other_checkpoints;
+    NcStats other_stats;
+    int other_pos = 0;
+    std::vector<int> other_tokens;
     std::unique_ptr<strata::spec::SuffixDrafter> suffix_drafter;
     size_t suffix_synced_len = 0;
     double mtp_accept_ema = 0.70;
@@ -2333,7 +2343,7 @@ struct NcEngine::Impl {
     // Phase 2: sync ONLY ev_router (GPU is busy with mixer + shared FFN!), build plan, kick off CPU pool + single H2D packet
     void sync_and_dispatch_moe(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
                                int T, bool overlap_cpu, int promote_thresh, NcStats& stats,
-                               MoeDispatchPlan& plan) {
+                               MoeDispatchPlan& plan, int split = 0) {
         const int L = cfg.expert_latent_dim;
         const int E = cfg.num_experts;
         const int K = cfg.num_experts_per_tok;
@@ -2497,20 +2507,21 @@ struct NcEngine::Impl {
                     int e = h_tids[t * K + k];
                     if (e < 0 || e >= E) continue;
                     float wt = h_twts[t * K + k];
-                    stats.total_expert_lookups++;
+                    auto& row_stats = split && t >= split ? other_stats : stats;
+                    row_stats.total_expert_lookups++;
                     if ((size_t)e < m.profile_hits.size()) m.profile_hits[(size_t)e]++;
                     int slot = m.expert_to_slot[(size_t)e];
                     int pslot = (slot < 0 && peer.active() && !m.peer_expert_to_slot.empty())
                                 ? m.peer_expert_to_slot[(size_t)e] : -1;
                     if (slot >= 0) {
-                        stats.vram_expert_hits++;
+                        row_stats.vram_expert_hits++;
                         m.slot_last_use[(size_t)slot] = ++m.lru_clock;
                         gpu_buckets[(size_t)e].push_back({t, wt});
                     } else if (pslot >= 0) {
-                        stats.peer_expert_hits++;
+                        row_stats.peer_expert_hits++;
                         peer_buckets[(size_t)e].push_back({t, wt});
                     } else {
-                        stats.cpu_expert_misses++;
+                        row_stats.cpu_expert_misses++;
                         cpu_buckets[(size_t)e].push_back({t, wt});
                         if (promote_thresh > 0 && !m.pinned_mxfp4_no_host && m.vram_slots > 0 &&
                             (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT)) {
@@ -3102,6 +3113,13 @@ void NcEngine::unload() {
     for (auto& g : impl_->gpus) g.free_all();
     impl_->gpus.clear();
     impl_->blocks.clear();
+    impl_->other_gdp.clear();
+    impl_->other_dsa.clear();
+    impl_->other_tokens.clear();
+    impl_->other_checkpoints.clear();
+    impl_->other_prefix = {};
+    impl_->other_pos = impl_->selected = 0;
+    impl_->other_stats.reset();
     impl_->gdp_states.clear();
     impl_->dsa_caches.clear();
     impl_->mtp = MtpWeights{};
@@ -3196,6 +3214,11 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     auto t0 = std::chrono::steady_clock::now();
 
     impl_->is_gguf = NcGgufDir::is_gguf_path(opts.model_dir);
+    if (opts.parallel == 2 && (!impl_->is_gguf || opts.load_mtp || opts.lookup_min_match ||
+                               opts.elastic || impl_->seg_graphs_on || opts.max_chunk < 2)) {
+        err = "parallel Nano needs GGUF, explicit chunk >= 2, static KV, no graphs or drafting";
+        return false;
+    }
     if (impl_->is_gguf) {
         if (!impl_->gguf.open(opts.model_dir, err)) return false;
         if (!parse_nc_config_from_gguf(impl_->gguf, cfg_, err)) return false;
@@ -3573,6 +3596,10 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     impl_->blocks.resize((size_t)n_blocks);
     impl_->gdp_states.resize((size_t)cfg_.num_gdp_layers);
     impl_->dsa_caches.resize((size_t)cfg_.num_dsa_layers);
+    if (opts.parallel == 2) {
+        impl_->other_gdp.resize(cfg_.num_gdp_layers);
+        impl_->other_dsa.resize(cfg_.num_dsa_layers);
+    }
     size_t total_ram_bytes = 0;
 
     for (int b = 0; b < n_blocks; ++b) {
@@ -3593,21 +3620,25 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
 
             if (spec.mixer == MixerKind::GDP) {
                 if (!impl_->gguf_load_gdp(g, bpref, cfg_, bw.gdp, err)) return false;
-                auto& gs = impl_->gdp_states[(size_t)spec.gdp_idx];
-                if (!(gs.q_conv = g.dev_alloc<__nv_bfloat16>((size_t)cfg_.gdp_q_dim() * 3, err))) return false;
-                if (!(gs.k_conv = g.dev_alloc<__nv_bfloat16>((size_t)cfg_.gdp_k_dim() * 3, err))) return false;
-                if (!(gs.v_conv = g.dev_alloc<__nv_bfloat16>((size_t)cfg_.gdp_v_dim() * 3, err))) return false;
-                if (!(gs.ssm    = g.dev_alloc<float>((size_t)cfg_.gdp_n_v_heads * cfg_.gdp_v_head_dim * cfg_.gdp_qk_head_dim, err))) return false;
-                if ((opts.load_mtp && cfg_.has_mtp) || opts.lookup_min_match > 0) {
-                    if (!(gs.q_conv_hist = g.dev_alloc<__nv_bfloat16>((size_t)6 * cfg_.gdp_q_dim() * 3, err))) return false;
-                    if (!(gs.k_conv_hist = g.dev_alloc<__nv_bfloat16>((size_t)6 * cfg_.gdp_k_dim() * 3, err))) return false;
-                    if (!(gs.v_conv_hist = g.dev_alloc<__nv_bfloat16>((size_t)6 * cfg_.gdp_v_dim() * 3, err))) return false;
-                    if (!(gs.ssm_hist    = g.dev_alloc<float>((size_t)6 * cfg_.gdp_n_v_heads * cfg_.gdp_v_head_dim * cfg_.gdp_qk_head_dim, err))) return false;
+                for (int slot = 0; slot < opts.parallel; ++slot) {
+                    auto& gs = (slot ? impl_->other_gdp : impl_->gdp_states)[(size_t)spec.gdp_idx];
+                    if (!(gs.q_conv = g.dev_alloc<__nv_bfloat16>((size_t)cfg_.gdp_q_dim() * 3, err))) return false;
+                    if (!(gs.k_conv = g.dev_alloc<__nv_bfloat16>((size_t)cfg_.gdp_k_dim() * 3, err))) return false;
+                    if (!(gs.v_conv = g.dev_alloc<__nv_bfloat16>((size_t)cfg_.gdp_v_dim() * 3, err))) return false;
+                    if (!(gs.ssm    = g.dev_alloc<float>((size_t)cfg_.gdp_n_v_heads * cfg_.gdp_v_head_dim * cfg_.gdp_qk_head_dim, err))) return false;
+                    if ((opts.load_mtp && cfg_.has_mtp) || opts.lookup_min_match > 0) {
+                        if (!(gs.q_conv_hist = g.dev_alloc<__nv_bfloat16>((size_t)6 * cfg_.gdp_q_dim() * 3, err))) return false;
+                        if (!(gs.k_conv_hist = g.dev_alloc<__nv_bfloat16>((size_t)6 * cfg_.gdp_k_dim() * 3, err))) return false;
+                        if (!(gs.v_conv_hist = g.dev_alloc<__nv_bfloat16>((size_t)6 * cfg_.gdp_v_dim() * 3, err))) return false;
+                        if (!(gs.ssm_hist    = g.dev_alloc<float>((size_t)6 * cfg_.gdp_n_v_heads * cfg_.gdp_v_head_dim * cfg_.gdp_qk_head_dim, err))) return false;
+                    }
                 }
             } else {
                 if (!impl_->gguf_load_dsa(g, bpref, cfg_, bw.dsa, err)) return false;
                 auto& dc = impl_->dsa_caches[(size_t)spec.dsa_idx];
                 if (!impl_->alloc_dsa_cache(g, dc, cfg_, opts, err)) return false;
+                if (opts.parallel == 2 &&
+                    !impl_->alloc_dsa_cache(g, impl_->other_dsa[spec.dsa_idx], cfg_, opts, err)) return false;
             }
 
             if (spec.ffn == FfnKind::DENSE) {
@@ -4197,6 +4228,18 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     return true;
 }
 
+void NcEngine::select_slot(int slot) {
+    if (slot == impl_->selected) return;
+    impl_->selected = slot;
+    impl_->gdp_states.swap(impl_->other_gdp);
+    impl_->dsa_caches.swap(impl_->other_dsa);
+    impl_->checkpoints.swap(impl_->other_checkpoints);
+    std::swap(impl_->prefix_kv, impl_->other_prefix);
+    std::swap(cur_pos_, impl_->other_pos);
+    active_tokens_.swap(impl_->other_tokens);
+    std::swap(stats_, impl_->other_stats);
+}
+
 void NcEngine::reset_state() {
     cur_pos_ = 0;
     active_tokens_.clear();
@@ -4395,12 +4438,48 @@ bool NcEngine::forward_and_sample(const int* token_ids, int T,
     }
     if (!forward_tokens(token_ids, T, true, nullptr, nullptr, err)) return false;
 
+    return sample_row(impl_->gpus.back().d_logits, temp, top_p, min_p, top_k, rng_seed, out_id, err);
+}
+
+bool NcEngine::forward_pair(const Job& a, const Job& b, std::string& err) {
+    select_slot(0);
+    const int n = a.count + b.count;
+    if (n > max_chunk() || b.count + impl_->other_pos > opts_.max_ctx) {
+        err = "Nano batch exceeds context or chunk capacity";
+        return false;
+    }
+    std::vector<int> ids(a.ids, a.ids + a.count);
+    ids.insert(ids.end(), b.ids, b.ids + b.count);
+    if (!forward_input_impl(ids.data(), nullptr, n, false, nullptr, nullptr, err, a.count)) return false;
+    auto& gl = impl_->gpus.back();
+    NC_CUDA_CHECK(cudaSetDevice(gl.dev_id));
+    int end = 0;
+    for (const Job* job : {&a, &b}) {
+        end += job->count;
+        if (!job->result) continue;
+        auto* hidden = gl.d_final_h + (size_t)(end - 1) * cfg_.dim;
+        nc_linear_f32(gl.cublas, hidden, gl.output_w, gl.d_logits, 1, gl.d_fp8_deq,
+                      gl.stream, nullptr, gl.d_act_q8, gl.fp8_deq_elems);
+        const auto& p = job->sampling;
+        if (!sample_row(gl.d_logits, p.temp, p.top_p, p.min_p, p.top_k, job->seed, job->result, err)) return false;
+    }
+    return true;
+}
+
+bool NcEngine::sample_row(float* logits_row, float temp, float top_p, float min_p, int top_k,
+                          uint64_t rng_seed, int* out_id, std::string& err) {
     auto& gl = impl_->gpus.back();
     NC_CUDA_CHECK(cudaSetDevice(gl.dev_id));
     const int V = cfg_.vocab_size;
+    if (temp <= 0.0f) {
+        nc_argmax_f32(logits_row, V, gl.d_argmax_id, gl.d_argmax_val, gl.stream);
+        NC_CUDA_CHECK(cudaMemcpyAsync(out_id, gl.d_argmax_id, sizeof(int), cudaMemcpyDeviceToHost, gl.stream));
+        NC_CUDA_CHECK(cudaStreamSynchronize(gl.stream));
+        return true;
+    }
 
     if (top_p >= 1.0f && top_k <= 0) {
-        nc_sample_gumbel_f32(gl.d_logits, V, temp, min_p, rng_seed,
+        nc_sample_gumbel_f32(logits_row, V, temp, min_p, rng_seed,
                              gl.d_argmax_id, gl.d_argmax_val, gl.stream);
         int32_t pred = 0;
         NC_CUDA_CHECK(cudaMemcpyAsync(&pred, gl.d_argmax_id, sizeof(int32_t), cudaMemcpyDeviceToHost, gl.stream));
@@ -4410,7 +4489,7 @@ bool NcEngine::forward_and_sample(const int* token_ids, int T,
     }
 
     constexpr int MAX_CAND = 1024;
-    nc_filter_logits_f32(gl.d_logits, V, temp, min_p, gl.d_argmax_val,
+    nc_filter_logits_f32(logits_row, V, temp, min_p, gl.d_argmax_val,
                          gl.d_cand_cnt, gl.d_cand_val, gl.d_cand_id, MAX_CAND, gl.stream);
     int32_t cnt = 0;
     NC_CUDA_CHECK(cudaMemcpyAsync(&cnt, gl.d_cand_cnt, sizeof(int32_t), cudaMemcpyDeviceToHost, gl.stream));
@@ -4427,7 +4506,7 @@ bool NcEngine::forward_and_sample(const int* token_ids, int T,
         for (int i = 0; i < cnt; ++i) cands.push_back({vals[(size_t)i], ids[(size_t)i]});
     } else {
         std::vector<float> logits((size_t)V);
-        NC_CUDA_CHECK(cudaMemcpyAsync(logits.data(), gl.d_logits, (size_t)V * sizeof(float), cudaMemcpyDeviceToHost, gl.stream));
+        NC_CUDA_CHECK(cudaMemcpyAsync(logits.data(), logits_row, (size_t)V * sizeof(float), cudaMemcpyDeviceToHost, gl.stream));
         NC_CUDA_CHECK(cudaStreamSynchronize(gl.stream));
         float max_l = logits[0];
         for (int i = 1; i < V; ++i) if (logits[(size_t)i] > max_l) max_l = logits[(size_t)i];
@@ -4497,13 +4576,13 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                                   bool need_full_logits,
                                   std::vector<float>* out_last_logits,
                                   int* out_greedy_id,
-                                  std::string& err) {
+                                  std::string& err, int split) {
     if (T <= 0) return true;
     if (!token_ids && !emb_bf16) {
         err = "forward_input_impl: both token_ids and emb_bf16 are null";
         return false;
     }
-    if (cur_pos_ + T > opts_.max_ctx) {
+    if (cur_pos_ + (split ? split : T) > opts_.max_ctx) {
         err = "context overflow: pos=" + std::to_string(cur_pos_) + " + T=" + std::to_string(T) +
               " > max_ctx=" + std::to_string(opts_.max_ctx);
         return false;
@@ -4521,7 +4600,9 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
 
         // Update physical DSA KV token map and invalidate any prefix checkpoints whose KV range is overwritten
         impl_->prefix_kv.on_trunk_write(cur_pos_, token_ids ? (token_ids + done) : nullptr,
-                                        chunk, impl_->checkpoints);
+                                        split ? split : chunk, impl_->checkpoints);
+        if (split) impl_->other_prefix.on_trunk_write(impl_->other_pos, token_ids + split,
+                                                     chunk - split, impl_->other_checkpoints);
 
         if (token_ids) {
             impl_->stage_token_embeddings(token_ids + done, chunk, H, cfg_.vocab_size, impl_->h_emb_stage);
@@ -4603,13 +4684,19 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                     nc_wide_read_rmsnorm(g.d_streams, bw.attn_conn.d_read_logit,
                                          bw.attn_norm, g.d_normed,
                                          chunk, H, R, cfg_.norm_eps, g.stream, pb, attn_q8);
-                    if (spec.mixer == MixerKind::GDP) {
-                        impl_->run_gdp_mixer(g, bw.gdp, impl_->gdp_states[(size_t)spec.gdp_idx],
-                                             cfg_, g.d_normed, g.d_mixer_out, chunk, attn_q8);
-                    } else {
-                        impl_->run_dsa_mixer(g, bw.dsa, impl_->dsa_caches[(size_t)spec.dsa_idx],
-                                             cfg_, g.d_normed, g.d_mixer_out, cur_pos_, chunk, attn_q8);
-                    }
+                    // One dense/router/expert pass. Only the mixer depends on
+                    // sequence order, so run it separately on each span.
+                    auto mix = [&](int offset, int count, int pos, auto& gdps, auto& dsas) {
+                        auto* in = g.d_normed + (size_t)offset * H;
+                        auto* out = g.d_mixer_out + (size_t)offset * H;
+                        auto* q8 = split ? nullptr : attn_q8;
+                        if (spec.mixer == MixerKind::GDP)
+                            impl_->run_gdp_mixer(g, bw.gdp, gdps[spec.gdp_idx], cfg_, in, out, count, q8);
+                        else
+                            impl_->run_dsa_mixer(g, bw.dsa, dsas[spec.dsa_idx], cfg_, in, out, pos, count, q8);
+                    };
+                    mix(0, split ? split : chunk, cur_pos_, impl_->gdp_states, impl_->dsa_caches);
+                    if (split) mix(split, chunk - split, impl_->other_pos, impl_->other_gdp, impl_->other_dsa);
 
                     nc_wide_write(g.d_streams, g.d_mixer_out, nullptr,
                                   bw.attn_conn.d_write_logit, bw.attn_conn.d_ret_logit,
@@ -4649,7 +4736,7 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                 if (spec.ffn == FfnKind::MOE) {
                     impl_->sync_and_dispatch_moe(g, bw.moe, cfg_, chunk,
                                                  opts_.shortcut_overlap, opts_.promote_thresh,
-                                                 stats_, moe_plan);
+                                                 stats_, moe_plan, split);
                     impl_->finish_moe_routed(g, bw.moe, cfg_, g.d_routed_out, chunk, stats_, moe_plan);
                     nc_wide_write(g.d_streams, g.d_routed_out, g.d_shared_out,
                                   bw.ffn_conn.d_write_logit, bw.ffn_conn.d_ret_logit,
@@ -4665,7 +4752,11 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
         }
 
         const bool had_prev = (cur_pos_ > 0);
-        cur_pos_ += chunk;
+        cur_pos_ += split ? split : chunk;
+        if (split) {
+            impl_->other_pos += chunk - split;
+            impl_->other_tokens.insert(impl_->other_tokens.end(), token_ids + split, token_ids + chunk);
+        }
         auto& gl = impl_->gpus[(size_t)(n_gpus - 1)];
         NC_CUDA_CHECK(cudaSetDevice(gl.dev_id));
         uint8_t* head_q8 = (chunk <= 6 && is_last_chunk && (!token_ids || !impl_->mtp.loaded) &&
@@ -4695,7 +4786,7 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
         cudaMemcpyAsync(gl.d_saved_last_h, last_h, (size_t)H * 2, cudaMemcpyDeviceToDevice, gl.stream);
 
         done += chunk;
-        for (int ci = 0; ci < chunk; ++ci) {
+        for (int ci = 0; ci < (split ? split : chunk); ++ci) {
             active_tokens_.push_back(token_ids ? token_ids[done - chunk + ci] : -1);
         }
 

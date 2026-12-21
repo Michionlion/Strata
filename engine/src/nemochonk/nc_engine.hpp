@@ -27,6 +27,7 @@ struct NcEngineOpts {
     int peer_device = -1;               // >=0: asymmetric Peer Experts GPU (all dense/KV on gpu_ids[0], cold MoE tier on peer_device)
     int peer_direct_signal = -1;        // -1 = read STRATA_PEER_DIRECT_SIGNAL env (default 0), 0 = off, 1 = hardware mapped-flag handoff
     int split_block = -1;               // -1 = auto balanced split across gpu_ids
+    int parallel = 1;
     int max_ctx = 8192;                 // max KV context length
     int max_chunk = 0;                  // max prefill chunk size (0 = auto: 256..4096 based on VRAM headroom)
     double vram_reserve_gib = 0.375;    // safety VRAM headroom per GPU (384 MiB)
@@ -282,6 +283,15 @@ public:
 
     // Reset sequence state (KV caches, indexer K caches, GDP conv+ssm states, pos=0)
     void reset_state();
+    void select_slot(int slot);
+    struct Job {
+        const int* ids;
+        int count;
+        NcSamplingParams sampling;
+        uint64_t seed;
+        int* result; // null for intermediate prefill chunks
+    };
+    bool forward_pair(const Job& first, const Job& second, std::string& err);
 
     // Snapshot current KV+GDP state at cur_pos() into the prefix checkpoint ring (up to 4).
     bool save_prefix_checkpoint();
@@ -340,13 +350,15 @@ public:
     int max_chunk() const { return opts_.max_chunk; }
 
 private:
+    bool sample_row(float* logits_row, float temp, float top_p, float min_p, int top_k,
+                    uint64_t rng_seed, int* out_id, std::string& err);
     bool step_mtp_impl(int last_token, int depth, const NcSamplingParams* sp, std::mt19937_64* rng,
                        std::vector<int>& out_tokens, std::string& err);
     bool forward_input_impl(const int* token_ids, const uint16_t* emb_bf16, int T,
                             bool need_full_logits,
                             std::vector<float>* out_last_logits,
                             int* out_greedy_id,
-                            std::string& err);
+                            std::string& err, int split = 0);
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

@@ -111,6 +111,7 @@ void print_usage() {
         "  --prompt TEXT          Raw text prompt (BOS + BPE, no chat tags)\n"
         "  --ids CSV              Comma-separated token IDs\n"
         "  --gen N                Max tokens to generate (default: 128)\n"
+        "  --parallel N           HTTP slots (1 or 2; GGUF, fixed KV, no drafting or CUDA graphs)\n"
         "  --gpus N               Number of GPUs (1 or 2, default: 1)\n"
         "  --gpu-ids CSV          Explicit CUDA device IDs (e.g. 0 or 0,1)\n"
         "  --peer-device ID       Asymmetric Peer Experts GPU (requires --gpus 1)\n"
@@ -766,6 +767,7 @@ int main(int argc, char** argv) {
         else if (a == "--prompt") prompt_txt = nx();
         else if (a == "--ids") ids_csv = nx();
         else if (a == "--gen") gen_n = std::atoi(nx().c_str());
+        else if (a == "--parallel") opts.parallel = std::atoi(nx().c_str());
         else if (a == "--gpus") num_gpus_flag = std::atoi(nx().c_str());
         else if (a == "--gpu-ids") { opts.gpu_ids = parse_csv_ints(nx()); explicit_gpu_ids = true; }
         else if (a == "--peer-device") opts.peer_device = std::atoi(nx().c_str());
@@ -881,6 +883,10 @@ int main(int argc, char** argv) {
     }
 
     NcEngine eng;
+    if (opts.parallel != 1 && (opts.parallel != 2 || http_port <= 0 || do_serve)) {
+        std::fprintf(stderr, "Only --parallel 2 with --port is supported for Nano batching\n");
+        return 1;
+    }
     if (!eng.load(opts, err)) {
         std::fprintf(stderr, "ERROR loading engine: %s\n", err.c_str());
         return 1;
