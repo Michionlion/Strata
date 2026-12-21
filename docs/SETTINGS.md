@@ -10,7 +10,7 @@ debugging and are kept in `terminal/data/settings-register.json`.
 A number or a word is set like any environment variable, for example `STRATA_KVA=1`. In the Terminal, `strata launch --set NAME=value`
 puts it in the model's run configuration.
 
-## Switches you can turn on (726)
+## Switches you can turn on (730)
 
 Off unless you set them. The last column says where each one is described.
 
@@ -197,6 +197,7 @@ Off unless you set them. The last column says where each one is described.
 | `STRATA_INK_ATTN_PROBE_NEEDLE` | on / off | NVIDIA and AMD | - |
 | `STRATA_INK_B70_KERNELS` | text | Intel Arc | - |
 | `STRATA_INK_B70_TURBO` | text | NVIDIA and AMD, Intel Arc | - |
+| `STRATA_INK_CONVERSATION_CACHE_DIR` | text | NVIDIA | - |
 | `STRATA_INK_DF2_RING_PLAN` | on / off | NVIDIA and AMD | - |
 | `STRATA_INK_DFLASH2_FORCE` | on / off | NVIDIA and AMD | [MODELS.md](MODELS.md) |
 | `STRATA_INK_DYNAMIC_PINNED_MIB` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
@@ -431,6 +432,7 @@ Off unless you set them. The last column says where each one is described.
 | `STRATA_MTP_STOCH_TAU` | text | NVIDIA and AMD | - |
 | `STRATA_NATIVE_DENSE_ARENA` | text | NVIDIA and AMD | - |
 | `STRATA_NC_CUDA_GRAPH` | number | NVIDIA and AMD | - |
+| `STRATA_NC_FAST_PREFILL` | number | NVIDIA and AMD | - |
 | `STRATA_NIB_GU_PROTO` | number | NVIDIA and AMD | [OLDER_GPUS.md](OLDER_GPUS.md) |
 | `STRATA_NO_ARENA_THP` | on / off | NVIDIA and AMD, Intel Arc | [TROUBLESHOOTING.md](TROUBLESHOOTING.md), [QWEN4_35B.md](QWEN4_35B.md), [README.md](bench-results/2026-12-06-community-r9700-qwen4-35b-a3b-ista-gsq-rco/README.md) |
 | `STRATA_NO_AVXVNNI` | number | CPU | [DETAILS.md](DETAILS.md) |
@@ -441,6 +443,7 @@ Off unless you set them. The last column says where each one is described.
 | `STRATA_NV_Q4` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [QWEN4_35B.md](QWEN4_35B.md) |
 | `STRATA_NV_Q4_EXACT` | on / off | NVIDIA and AMD | - |
 | `STRATA_OWNED_PRICE` | on / off | NVIDIA and AMD, Intel Arc | [INTEL.md](INTEL.md), [DETAILS.md](DETAILS.md) |
+| `STRATA_PAGEABLE_SESSION_IO` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `STRATA_PARK_ASYNC` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `STRATA_PARK_COPY_THREADS` | number | NVIDIA and AMD | - |
 | `STRATA_PARK_HOST_MEMCPY` | on / off | NVIDIA and AMD | - |
@@ -517,6 +520,7 @@ Off unless you set them. The last column says where each one is described.
 | `STRATA_PREFILL_AUTO_MAX` | number | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `STRATA_PREFILL_BORROW` | on / off | NVIDIA, AMD | [STRIX_HALO_WINDOWS.md](STRIX_HALO_WINDOWS.md), [STRIX_HALO.md](STRIX_HALO.md) |
 | `STRATA_PREFILL_CPU_SHARE_BATCH` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [BATCHING.md](BATCHING.md) |
+| `STRATA_PREFILL_CPU_SHARE_DRAINED` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
 | `STRATA_PREFILL_CPU_SHARE_MAX` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `STRATA_PREFILL_CPU_SHARE_NT` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `STRATA_PREFILL_DENSE_I8_TC` | number | NVIDIA and AMD | - |
