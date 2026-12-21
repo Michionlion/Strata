@@ -1,5 +1,6 @@
 // engine/src/nemochonk/nc_cpu_mxfp4.cpp - Baseline-ISA CPU expert coordinator with runtime AVX2 / ARM64 NEON / scalar dispatch + Strata S_K gemm_sk_q8_1.
 #include "nc_cpu_mxfp4.hpp"
+#include "nc_prefill.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -811,6 +812,19 @@ void CpuMxfp4Pool::run_single_range(int tid) {
                 } else {
                     const float* x_ptrs[8];
                     for (int m = 0; m < cnt; ++m) x_ptrs[m] = cur_latent_all_ + static_cast<size_t>(grp.token_idx[m]) * H;
+#if defined(__x86_64__) && defined(__GNUC__)
+                    if (use_avx2_ && nc_fast_group(cnt) && (r1-r0) % 4 == 0) {
+                        for (int r = r0; r < r1; r += 4) {
+                            float tile[4][8];
+                            nc_four_rows(grp.w1_packed + (size_t)r * w1_pstride,
+                                         grp.w1_scale + (size_t)r * w1_sstride, x_ptrs, H, tile);
+                            for (int m = 0; m < 8; ++m)
+                                for (int j = 0; j < 4; ++j)
+                                    inter_buf_[static_cast<size_t>(ioff + m) * I + r + j] = clamped_relu2_scalar(tile[j][m], cur_clamp_);
+                        }
+                        continue;
+                    }
+#endif
                     float om[8];
                     for (int r = r0; r < r1; ++r) {
                         mxfp4_row_multi_tok(
@@ -939,6 +953,19 @@ void CpuMxfp4Pool::run_single_range(int tid) {
                 } else {
                     const float* x_ptrs[8];
                     for (int m = 0; m < cnt; ++m) x_ptrs[m] = inter_buf_.data() + static_cast<size_t>(ioff + m) * I;
+#if defined(__x86_64__) && defined(__GNUC__)
+                    if (use_avx2_ && nc_fast_group(cnt) && (r1-r0) % 4 == 0) {
+                        for (int r = r0; r < r1; r += 4) {
+                            float tile[4][8];
+                            nc_four_rows(grp.w2_packed + (size_t)r * w2_pstride,
+                                         grp.w2_scale + (size_t)r * w2_sstride, x_ptrs, I, tile);
+                            for (int m = 0; m < 8; ++m)
+                                for (int j = 0; j < 4; ++j)
+                                    my_out[static_cast<size_t>(grp.token_idx[m]) * H + r + j] += tile[j][m] * grp.weight[m];
+                        }
+                        continue;
+                    }
+#endif
                     float om[8];
                     for (int r = r0; r < r1; ++r) {
                         mxfp4_row_multi_tok(
