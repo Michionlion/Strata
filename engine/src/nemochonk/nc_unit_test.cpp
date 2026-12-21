@@ -341,10 +341,10 @@ static bool test_fp8_block32_linear() {
     return (max_d1 / (std::sqrt(norm1) + 1e-12) < 1e-4) && (cos6 > 0.99999) && (cos8 > 0.99999) && (cos8b > 0.9999);
 }
 
-static bool test_grouped_cpu_mxfp4() {
-    // Verify grouped 5-token AVX2 MXFP4 matches 5 independent single-token calls bit-for-bit!
+static bool test_grouped_cpu_mxfp4(int T) {
+    // Cover both partial groups and the eight-token AVX-512 path.
     std::mt19937 rng(31415);
-    const int T = 5, L = 768, I = 4096;
+    const int L = 768, I = 4096;
     std::vector<uint8_t> w1p(I * (L/2)), w1s(I * (L/32)), w2p(L * (I/2)), w2s(L * (I/32));
     for (auto& b : w1p) b = (uint8_t)(rng() & 0xFF);
     for (auto& b : w1s) b = (uint8_t)(122 + (rng() % 6));
@@ -374,7 +374,7 @@ static bool test_grouped_cpu_mxfp4() {
     double max_d = 0, nrm = 0;
     for (int i = 0; i < T * L; ++i) { max_d = std::max(max_d, (double)std::abs(out_single[i] - out_grp[i])); nrm += out_single[i]*out_single[i]; }
     double rel = max_d / (std::sqrt(nrm) + 1e-12);
-    std::printf("[PASS/CHECK] Grouped 5-tok AVX2 MXFP4 vs single-tok: rel=%.2e max_abs=%.6f\n", rel, max_d);
+    std::printf("[PASS/CHECK] Grouped %d-tok CPU MXFP4 vs single-tok: rel=%.2e max_abs=%.6f\n", T, rel, max_d);
     return rel < 1e-5;
 }
 
@@ -1692,11 +1692,11 @@ static bool test_mxfp4_tc_grouped_parity() {
     std::printf("[PASS/CHECK] MXFP4 Grouped WMMA TC: skipped on HIP (nvcuda::wmma kernels are CUDA-only)\n");
     return true;
 #endif
-    if (!nc_device_has_bf16_tc(0)) {
+    if (!nc_device_has_bf16_tc(0) && nc_device_sm_version(0) != 75) {
         std::printf("[PASS/CHECK] MXFP4 Grouped WMMA TC: skipped on sm_%d (< sm_80)\n", nc_device_sm_version(0));
         return true;
     }
-    const int T = 32, L = 768, I = 768;
+    const int T = 61, L = 768, I = 768;
     const float clamp_s = 16.0f;
     std::mt19937 rng(4242);
     std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
@@ -2967,7 +2967,8 @@ int main() {
     ok &= test_dsa_radix_topk_and_mqa();
     ok &= test_fp8_block32_linear();
     ok &= test_prefill_bf16_f16_linear();
-    ok &= test_grouped_cpu_mxfp4();
+    ok &= test_grouped_cpu_mxfp4(5);
+    ok &= test_grouped_cpu_mxfp4(8);
     ok &= test_sk_gpu_vs_cpu_parity();
     ok &= test_parallel_moe_router();
     ok &= test_kquant_cuda_and_cpu_parity();
