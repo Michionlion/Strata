@@ -50794,9 +50794,9 @@
    "since": null,
    "last_commit": null,
    "last_date": null,
-   "status": "",
-   "owner": "",
-   "note": "",
+   "status": "opt-in",
+   "owner": "nemochonk",
+   "note": "Use AVX-512 for groups of eight MXFP4 prefill tokens on supported CPUs.",
    "retire_after": "",
    "retired_in": ""
   },
