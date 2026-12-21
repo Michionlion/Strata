@@ -210,7 +210,7 @@ macro(strata_cuda_prompt_tests)
       set_tests_properties(prefill_fused_iq_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
       if(STRATA_GEOMETRY STREQUAL "q4_lite" AND NOT STRATA_GEOMETRY_FILE)
         add_test(NAME prefill_fused_iq_down COMMAND prefill_fused_iq_test "--only=IQ down" --no-timing)
-        set_tests_properties(prefill_fused_iq_down PROPERTIES ENVIRONMENT "STRATA_PF_FUSED_SM75=1;STRATA_PF_FUSED_SM75_IQ=1" SKIP_RETURN_CODE 77 TIMEOUT 600)
+        set_tests_properties(prefill_fused_iq_down PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
       endif()
       # one prompt layer of experts timed on every path the engine can take (MMQ where it is built, the dequantize + FP16 GEMM path with and without
       # the few-row experts, the grouped kernels, the fused kernels where the card has them), hash and error of each against a CPU reference; runs on
